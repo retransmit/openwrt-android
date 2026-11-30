@@ -54,6 +54,22 @@ class ClientSourcesTest {
     }
 
     @Test
+    fun busybox_neighbour_lines_are_parsed() {
+        // Stock OpenWrt has no iproute2: BusyBox puts "ref N used A/B/C probes N" before the state.
+        assertEquals(
+            listOf(
+                Neighbour("192.168.1.114", "br-lan.1", "58:11:22:AA:00:03"),
+                Neighbour("192.168.1.126", "br-lan.1", "EA:D5:C5:AA:00:02"),
+                Neighbour("192.168.1.160", "br-lan.1", "02:00:00:AA:00:0A"),
+                Neighbour("192.168.1.170", "br-lan.1", "02:00:00:AA:00:0B"),
+                Neighbour("192.168.20.134", "br-lan.20", "B8:FB:B3:AA:00:0E"),
+                Neighbour("192.168.0.1", "wan", "8C:90:2D:AA:00:20"),
+            ),
+            parseNeighbours(Fixtures.read("ip_neigh_busybox.txt")),
+        )
+    }
+
+    @Test
     fun host_hints_are_names_by_mac() {
         assertEquals(
             mapOf("58:11:22:AA:00:03" to "Dexel", "02:00:00:AA:00:0D" to "Kitchen-Speaker"),
