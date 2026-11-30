@@ -1,0 +1,8 @@
+192.168.1.111 dev br-lan.1  used 0/0/0 probes 3 FAILED
+192.168.1.114 dev br-lan.1 lladdr 58:11:22:aa:00:03 ref 1 used 0/0/0 probes 1 REACHABLE
+192.168.1.126 dev br-lan.1 lladdr ea:d5:c5:aa:00:02 ref 1 used 0/0/0 probes 1 DELAY
+192.168.1.160 dev br-lan.1 lladdr 02:00:00:aa:00:0a used 0/0/0 probes 1 STALE
+192.168.1.170 dev br-lan.1 lladdr 02:00:00:aa:00:0b ref 1 used 0/0/0 probes 1 PROBE
+192.168.1.171 dev br-lan.1  used 0/0/0 probes 6 FAILED
+192.168.20.134 dev br-lan.20 lladdr b8:fb:b3:aa:00:0e ref 1 used 0/0/0 probes 1 DELAY
+192.168.0.1 dev wan lladdr 8c:90:2d:aa:00:20 ref 1 used 0/0/0 probes 1 REACHABLE

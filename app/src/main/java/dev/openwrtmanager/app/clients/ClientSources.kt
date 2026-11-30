@@ -65,7 +65,9 @@ fun parseAssoclist(text: String, ifname: String): List<Association> = try {
     emptyList()
 }
 
-private val NEIGHBOUR = Regex("""^(\d{1,3}(?:\.\d{1,3}){3}) dev (\S+) lladdr ([0-9A-Fa-f:]{17})(?: router)? (REACHABLE|STALE|DELAY|PROBE)\b""")
+// iproute2 prints "... lladdr MAC [router] STATE". The BusyBox ip applet on stock OpenWrt prints
+// "... lladdr MAC [ref N] used A/B/C probes N STATE". Both end with the state, so it is read from the end.
+private val NEIGHBOUR = Regex("""^(\d{1,3}(?:\.\d{1,3}){3}) dev (\S+) lladdr ([0-9A-Fa-f:]{17})\b.*\b(REACHABLE|STALE|DELAY|PROBE)\s*$""")
 
 /** IPv4 neighbours with a known MAC in a usable state. */
 fun parseNeighbours(output: String): List<Neighbour> = output.lines().mapNotNull { line ->
