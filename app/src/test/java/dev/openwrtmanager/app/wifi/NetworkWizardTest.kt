@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import dev.openwrtmanager.app.vlan.PortRole
+import dev.openwrtmanager.app.vlan.VlanPlanner
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -498,9 +499,39 @@ class NetworkWizardTest {
     }
 
     @Test
-    fun removing_the_last_vlan_network_keeps_filtering_on() {
-        val lines = NetworkWizard.remove(vlanRouter, "guest").batch.script().lines()
+    fun removing_the_last_vlan_network_turns_filtering_off_again() {
+        val change = NetworkWizard.remove(vlanRouter, "guest")
+        val lines = change.batch.script().lines()
+        assertTrue("delete network.vlan_guest" in lines)
+        assertTrue("delete network.vlan_lan" in lines)
+        assertTrue("set network.lan.device='br-lan'" in lines)
+        assertFalse("the removed interface is not moved", lines.any { it.startsWith("set network.guest") })
+        assertFalse("the bridge itself stays", lines.any { it.startsWith("delete network.cfg") })
+        assertTrue(VlanPlanner.TURN_OFF_LINE in change.summary)
+    }
+
+    @Test
+    fun filtering_stays_on_while_another_vlan_is_left() {
+        val withIot = vlanRouter.copy(
+            network = vlanRouter.network.copy(
+                sections = vlanRouter.network.sections +
+                    UciSection("vlan_iot", "bridge-vlan", false, 20, mapOf("device" to "br-lan", "vlan" to "20"), emptyMap()),
+            ),
+        )
+        val change = NetworkWizard.remove(withIot, "guest")
+        val lines = change.batch.script().lines()
         assertFalse(lines.any { "vlan_lan" in it })
-        assertFalse(lines.any { it.startsWith("set network.lan") || it == "delete network.lan" })
+        assertFalse(lines.any { it.startsWith("set network.lan") })
+        assertFalse(VlanPlanner.TURN_OFF_LINE in change.summary)
+    }
+
+    @Test
+    fun removing_a_network_with_its_own_zone_restarts_the_firewall() {
+        assertTrue(NetworkWizard.remove(afterGuest(), "guest").restartFirewall)
+    }
+
+    @Test
+    fun a_network_in_a_shared_zone_needs_only_a_reload() {
+        assertFalse(NetworkWizard.remove(withOfficeInLanZone(), "office").restartFirewall)
     }
 }

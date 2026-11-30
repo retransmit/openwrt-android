@@ -214,4 +214,45 @@ class VlanPlannerTest {
         )
         assertEquals(listOf("Remove VLAN 10 (guest)"), VlanPlanner.summary(vlans, VlanPlanner.removeVlan(vlans, UciBatch(), 10)))
     }
+
+    private fun withVlans(vararg extra: UciSection, change: (UciSection) -> UciSection = { it }): UciConfig =
+        vlanNetwork.copy(sections = vlanNetwork.sections.map(change) + extra)
+
+    @Test
+    fun filtering_is_turned_off_when_only_the_apps_home_vlan_is_left() {
+        val batch = UciBatch()
+        val without = VlanPlanner.removeVlan(vlans, batch, 10)
+        val after = VlanPlanner.disableFilteringIfUnused(without, vlanNetwork, batch)
+        assertFalse(after.filtering)
+        assertNull(after.homeVid)
+        val lines = batch.script().lines()
+        assertTrue("delete network.vlan_lan" in lines)
+        assertTrue("set network.lan.device='br-lan'" in lines)
+        assertTrue("set network.guest.device='br-lan'" !in lines)
+        val summary = VlanPlanner.summary(vlans, after)
+        assertEquals(listOf("Remove VLAN 10 (guest)", VlanPlanner.TURN_OFF_LINE), summary)
+    }
+
+    @Test
+    fun filtering_stays_on_when_the_home_vlan_was_set_up_by_hand() {
+        val tagged = withVlans { if (it.name == "vlan_lan") it.copy(lists = it.lists + ("ports" to listOf("lan1:u*", "lan2:u*", "lan3:u*", "lan4:t"))) else it }
+        val missing = withVlans { if (it.name == "vlan_lan") it.copy(lists = it.lists + ("ports" to listOf("lan1:u*", "lan2:u*", "lan3:u*"))) else it }
+        val renamed = withVlans { if (it.name == "vlan_lan") it.copy(name = "cfg_home") else it }
+        val subDevice = withVlans(UciSection("lan_mac", "device", false, 30, mapOf("name" to "br-lan.1", "macaddr" to "02:00:00:00:00:01"), emptyMap()))
+        for (network in listOf(tagged, missing, renamed, subDevice)) {
+            val batch = UciBatch()
+            val layout = vlanLayoutOf(network)!!
+            val without = VlanPlanner.removeVlan(layout, batch, 10)
+            val after = VlanPlanner.disableFilteringIfUnused(without, network, batch)
+            assertTrue(after.filtering)
+            assertFalse(batch.script().lines().any { it.startsWith("set network.lan.") || it == "delete network.vlan_lan" })
+        }
+    }
+
+    @Test
+    fun filtering_off_does_nothing_on_a_bridge_that_does_not_filter() {
+        val batch = UciBatch()
+        assertEquals(plain, VlanPlanner.disableFilteringIfUnused(plain, network, batch))
+        assertTrue(batch.isEmpty())
+    }
 }

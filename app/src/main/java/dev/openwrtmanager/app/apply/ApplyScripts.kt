@@ -58,6 +58,8 @@ object ApplyScripts {
         configDir: String = "/etc/config",
         uci: String = "uci",
         reload: String = "reload_config",
+        /** Runs after a successful reload, only when committing, for example a firewall restart. */
+        afterReload: String? = null,
     ): String {
         check(lines, configs)
         require(PATH.matches(configDir)) { "bad config dir" }
@@ -89,7 +91,8 @@ object ApplyScripts {
         out += "OWM_RB"
         out += "setsid sh $dir/rollback.sh >/dev/null 2>&1 </dev/null &"
         out += "touch $dir/armed"
-        out += configs.joinToString(" && ") { "$uci commit $it" } + " && $reload || exit $EXIT_COMMIT"
+        val finish = if (afterReload == null) reload else "$reload && $afterReload"
+        out += configs.joinToString(" && ") { "$uci commit $it" } + " && $finish || exit $EXIT_COMMIT"
         out += END_MARKER
         return out.joinToString("\n")
     }

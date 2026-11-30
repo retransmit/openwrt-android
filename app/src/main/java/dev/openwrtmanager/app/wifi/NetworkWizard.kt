@@ -207,12 +207,16 @@ object NetworkWizard {
             snapshot.network.ofType("device").filter { it.opt("name") == device && it.opt("type") == "bridge" }
         }
         deleteAll("network", listOfNotNull(iface) + bridges)
-        // The VLAN goes with its network. VLAN filtering and the home VLAN stay as they are.
+        // The VLAN goes with its network. When it was the last one besides the home network, VLAN
+        // filtering is turned off again, if the app was what turned it on.
+        val summary = mutableListOf("Remove the \"$networkName\" network, its Wi-Fi, its address range and its firewall rules")
         if (layout != null && vid != null && !sharedDevice && vid != VlanPlanner.lanVid(layout) && layout.vlan(vid) != null) {
-            VlanPlanner.removeVlan(layout, batch, vid)
+            val without = VlanPlanner.removeVlan(layout, batch, vid)
+            val after = VlanPlanner.disableFilteringIfUnused(without, snapshot.network, batch, removed = setOf(networkName))
+            if (!after.filtering) summary += VlanPlanner.TURN_OFF_LINE
         }
 
-        return ChangeSet.of("Remove network", listOf("Remove the \"$networkName\" network, its Wi-Fi, its address range and its firewall rules"), batch)
+        return ChangeSet.of("Remove network", summary, batch, restartFirewall = own.isNotEmpty())
     }
 
     private fun allow(batch: UciBatch, section: String, ruleName: String, zone: String, port: String, proto: String) {
