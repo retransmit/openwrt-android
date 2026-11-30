@@ -43,7 +43,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Guest devices reach the internet but not your home network or the router's settings.
 - IoT devices cannot start connections to your home network. Whether your own devices may reach them is your choice.
 - The address range is picked so it does not overlap anything already in use on the device.
-- On a router with a DSA switch, each network is its own VLAN on the LAN bridge (guest 10, IoT 20, others 30 and up), the way OpenWrt documents it. The first one turns VLAN filtering on with every port still on your home network.
+- On a router with a DSA switch, each network is its own VLAN on the LAN bridge (guest 10, IoT 20, others 30 and up), the way OpenWrt documents it. The first one turns VLAN filtering on with every port still on your home network, and removing the last one turns it off again.
 - An optional step puts the network on ports: a device port (untagged) for anything plugged into it, or an access point link (tagged).
 - After applying, the app checks that the new network is up and that DHCP is serving it.
 

@@ -109,7 +109,8 @@ class VlanViewModel @Inject constructor(
         if (!current.filtering || vid == VlanPlanner.lanVid(current) || current.vlan(vid) == null) return null
         current.interfaces[vid]?.let { return NetworkWizard.remove(snap, it) }
         val batch = UciBatch()
-        val after = VlanPlanner.removeVlan(current, batch, vid)
+        val without = VlanPlanner.removeVlan(current, batch, vid)
+        val after = VlanPlanner.disableFilteringIfUnused(without, snap.network, batch)
         return ChangeSet.of("Remove VLAN", VlanPlanner.summary(current, after), batch)
     }
 

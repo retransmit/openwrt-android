@@ -79,6 +79,15 @@ class SafeApplyTest {
     }
 
     @Test
+    fun a_change_that_deletes_a_zone_restarts_the_firewall_after_the_reload() = runTest {
+        assertEquals(ApplyOutcome.Applied, safeApply().apply(change.copy(restartFirewall = true)))
+        assertTrue(ssh.events.any { "reload_config && /etc/init.d/firewall restart || exit 20" in it })
+        ssh.events.clear()
+        assertEquals(ApplyOutcome.Applied, safeApply().apply(change))
+        assertFalse(ssh.events.any { "firewall restart" in it })
+    }
+
+    @Test
     fun a_change_that_cannot_cut_the_link_is_confirmed_sooner() = runTest {
         assertEquals(ApplyOutcome.Applied, safeApply().apply(quietChange))
         assertEquals(listOf(2_000L), resolveAt)
@@ -307,5 +316,15 @@ class ApplyScriptsTest {
         assertTrue("tail -n 1 /tmp/owm-run-abcdef012345.sh" in runner)
         assertTrue(runner.indexOf("exit 14") < runner.indexOf("sh /tmp/owm-run-abcdef012345.sh;"))
         assertThrows(IllegalArgumentException::class.java) { ApplyScripts.runner("x; reboot") }
+    }
+
+    @Test
+    fun a_firewall_restart_runs_after_the_commit_and_never_in_the_rollback() {
+        val restart = "/etc/init.d/firewall restart"
+        val withRestart = ApplyScripts.apply(lines, setOf("wireless", "network"), "abcdef012345", 90, afterReload = restart)
+        assertTrue("uci commit wireless && uci commit network && reload_config && $restart || exit 20" in withRestart)
+        val rollback = withRestart.substringAfter("<<'OWM_RB'").substringBefore("\nOWM_RB")
+        assertFalse(restart in rollback)
+        assertFalse(restart in script)
     }
 }

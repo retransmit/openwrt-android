@@ -14,6 +14,11 @@ data class ChangeSet(
     val mayDropConnection: Boolean,
     /** Interfaces this change creates, checked once it is applied. Never user text. */
     val checkInterfaces: List<String> = emptyList(),
+    /**
+     * True when the change deletes a firewall zone. A firewall reload keeps the zone's chains, empty,
+     * in the live ruleset; only a restart builds it from scratch.
+     */
+    val restartFirewall: Boolean = false,
 ) {
     fun isEmpty(): Boolean = batch.isEmpty()
 
@@ -22,8 +27,13 @@ data class ChangeSet(
     companion object {
         private val DISRUPTIVE = setOf("wireless", "network", "firewall")
 
-        fun of(title: String, summary: List<String>, batch: UciBatch, checkInterfaces: List<String> = emptyList()): ChangeSet =
-            ChangeSet(title, summary, batch, batch.configs.any { it in DISRUPTIVE }, checkInterfaces)
+        fun of(
+            title: String,
+            summary: List<String>,
+            batch: UciBatch,
+            checkInterfaces: List<String> = emptyList(),
+            restartFirewall: Boolean = false,
+        ): ChangeSet = ChangeSet(title, summary, batch, batch.configs.any { it in DISRUPTIVE }, checkInterfaces, restartFirewall)
     }
 }
 

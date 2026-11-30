@@ -24,6 +24,8 @@ class SafeApply(
     private val rollbackSeconds: Int = DEFAULT_ROLLBACK_SECONDS,
     private val uci: String = "uci",
     private val reload: String = "reload_config",
+    /** Run after the reload when a change deletes a firewall zone. */
+    private val firewallRestart: String = "/etc/init.d/firewall restart",
     /** Wait after committing before the first confirm. Null picks by how disruptive the change is. */
     private val holdOffMs: Long? = null,
     private val tokenSource: () -> String = ::randomToken,
@@ -43,7 +45,9 @@ class SafeApply(
     override suspend fun apply(change: ChangeSet, onPhase: (ApplyPhase) -> Unit): ApplyOutcome {
         if (change.isEmpty()) return ApplyOutcome.Applied
         val token = tokenSource()
-        val script = ApplyScripts.apply(change.batch.script().lines(), change.batch.configs, token, rollbackSeconds, configDir, uci, reload)
+        val script = ApplyScripts.apply(change.batch.script().lines(), change.batch.configs, token, rollbackSeconds, configDir, uci, reload,
+            afterReload = firewallRestart.takeIf { change.restartFirewall },
+        )
 
         onPhase(ApplyPhase.Staging)
         // Start from a fresh connection: the executor only retries a command on a connection that was

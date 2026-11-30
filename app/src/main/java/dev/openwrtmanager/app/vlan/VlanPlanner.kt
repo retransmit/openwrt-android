@@ -19,6 +19,7 @@ sealed interface VlanProblem {
  */
 object VlanPlanner {
     const val LAN_VID = 1
+    const val TURN_OFF_LINE = "Turn off VLANs for your LAN ports, as no other VLAN is left. Wired and Wi-Fi devices stay on your home network."
     private const val MAX_VID = 4094
 
     /** The VLAN the home network is on: VLAN 1 unless the router was set up otherwise. */
@@ -41,6 +42,26 @@ object VlanPlanner {
         val lan = BridgeVlan(section, LAN_VID, layout.ports.associateWith { PortRole.UNTAGGED })
         val interfaces = moved.firstOrNull()?.let { layout.interfaces + (LAN_VID to it.name) } ?: layout.interfaces
         return layout.copy(vlans = listOf(lan), interfaces = interfaces, homeVid = LAN_VID)
+    }
+
+    /**
+     * Undoes [enableFiltering] once nothing needs it: when the only VLAN left is the app's own
+     * `vlan_lan` with every port untagged in it, the bridge stops filtering and interfaces move from
+     * `<bridge>.1` back to the bridge. Interfaces in [removed] are being deleted and are left alone.
+     * Anything set up by hand (another section name, a tagged or missing port, a device section for
+     * `<bridge>.1`) keeps filtering on.
+     */
+    fun disableFilteringIfUnused(layout: VlanLayout, network: UciConfig, batch: UciBatch, removed: Set<String> = emptySet()): VlanLayout {
+        val only = layout.vlans.singleOrNull() ?: return layout
+        val sub = "${layout.bridge}.$LAN_VID"
+        val unused = only.vid == LAN_VID && only.section == "vlan_lan" && lanVid(layout) == LAN_VID &&
+            layout.ports.all { only.roles[it] == PortRole.UNTAGGED } &&
+            network.ofType("device").none { it.opt("name") == sub }
+        if (!unused) return layout
+        batch.delete("network", only.section)
+        val moved = network.ofType("interface").filter { it.opt("device") == sub && it.name !in removed }
+        for (iface in moved) batch.set("network", iface.name, "device", layout.bridge)
+        return layout.copy(vlans = emptyList(), interfaces = layout.interfaces - LAN_VID, homeVid = null)
     }
 
     /** A problem with using [vid] for a new VLAN, or null when it is free and valid. */
@@ -131,7 +152,12 @@ object VlanPlanner {
             lines += "Turn on VLANs for your LAN ports. Wired and Wi-Fi devices stay on your home network."
         }
         val lanVid = lanVid(after)
-        for (vlan in before.vlans.filter { after.vlan(it.vid) == null }) lines += "Remove VLAN ${vlan.vid} (${label(before, vlan)})"
+        val gone = before.vlans.filter { after.vlan(it.vid) == null && (after.filtering || it.vid != lanVid(before)) }
+        for (vlan in gone) lines += "Remove VLAN ${vlan.vid} (${label(before, vlan)})"
+        if (before.filtering && !after.filtering) {
+            lines += TURN_OFF_LINE
+            return lines
+        }
         for (port in after.ports) {
             val ordered = after.vlans.sortedBy { if (it.vid == lanVid) -1 else it.vid }
             for (vlan in ordered) {
