@@ -150,6 +150,12 @@ fun MirrorScreen(
                                     FilterChip(selected = ui.uplink == port, onClick = { viewModel.onUplink(port) }, label = { Text(port) })
                                 }
                             }
+                            Text(
+                                uplinkHint(ui),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
                         }
                         ui.warnings.forEach { warning ->
                             BannerCard(text = warning, icon = Icons.Default.Warning, tone = BannerTone.WARNING)
@@ -166,6 +172,17 @@ fun MirrorScreen(
         }
     }
     ApplySheet(applyViewModel)
+}
+
+private fun uplinkHint(ui: MirrorUi): String {
+    val found = ui.detectedUplink
+    return when {
+        ui.detectingUplink -> "Looking for the port your router is on."
+        found != null && ui.uplink == found -> "Your router was found on $found."
+        found != null -> "Your router was found on $found, not ${ui.uplink}. Guest devices get no address if this is the wrong port."
+        ui.uplink == null -> "Pick the port the cable to your router is plugged into. It could not be found by itself."
+        else -> "Make sure this is the port the cable to your router is plugged into."
+    }
 }
 
 private fun MirrorBlock.explain(): String = when (this) {

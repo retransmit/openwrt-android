@@ -31,6 +31,9 @@ class FakeWifiGateway(var snapshot: DeviceSnapshot = routerSnapshot()) : WifiGat
     var started = 0
     var installed = 0
     var loads = 0
+    var uplink: String? = null
+    var uplinkFailure: Exception? = null
+    var uplinkAsked = 0
 
     override suspend fun wifi(): WifiConfig {
         failure?.let { throw it }
@@ -50,6 +53,12 @@ class FakeWifiGateway(var snapshot: DeviceSnapshot = routerSnapshot()) : WifiGat
         started++
         usteer = usteer.copy(running = true)
         return true
+    }
+
+    override suspend fun detectUplink(bridge: String, ports: List<String>): String? {
+        uplinkAsked++
+        uplinkFailure?.let { throw it }
+        return uplink
     }
 
     override suspend fun installUsteer(): Boolean {
