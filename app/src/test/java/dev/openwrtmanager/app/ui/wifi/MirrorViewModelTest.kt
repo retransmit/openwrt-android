@@ -10,7 +10,9 @@ import dev.openwrtmanager.app.testing.Fixtures
 import dev.openwrtmanager.app.testing.MainDispatcherRule
 import dev.openwrtmanager.app.testing.accessPointSnapshot
 import kotlinx.coroutines.test.runTest
+import dev.openwrtmanager.app.vlan.MirrorBlock
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,7 +24,7 @@ class MirrorViewModelTest {
     val mainRule = MainDispatcherRule()
 
     private val profiles = FakeProfileRepository()
-    private val gateway = FakeWifiGateway(accessPointSnapshot())
+    private val gateway = FakeWifiGateway(accessPointSnapshot()).apply { uplink = "wan" }
     private val router = FakeSshExecutor()
     private var routerReachable = true
 
@@ -71,12 +73,47 @@ class MirrorViewModelTest {
     }
 
     @Test
-    fun uplink_defaults_to_wan_when_it_is_a_bridge_port() = runTest {
+    fun the_port_found_to_lead_to_the_router_is_preselected() = runTest {
         setUp()
+        gateway.uplink = "lan3"
         val vm = viewModel().also { it.start() }
-        assertEquals("wan", vm.ui.value.uplink)
+        assertEquals("lan3", vm.ui.value.uplink)
+        assertEquals("lan3", vm.ui.value.detectedUplink)
+        assertFalse(vm.ui.value.detectingUplink)
         vm.onUplink("lan2")
         assertEquals("lan2", vm.ui.value.uplink)
+        assertEquals("lan3", vm.ui.value.detectedUplink)
+    }
+
+    @Test
+    fun without_a_found_port_nothing_is_guessed_and_review_asks_for_one() = runTest {
+        val (_, main) = setUp()
+        gateway.uplink = null
+        val vm = viewModel().also { it.start() }
+        assertNull(vm.ui.value.uplink)
+        vm.pickRouter(main)
+        assertNull(vm.review())
+        assertEquals(MirrorBlock.UPLINK_NOT_A_PORT, vm.ui.value.blocked)
+        vm.onUplink("lan1")
+        assertTrue("add_list network.vlan_guest.ports='lan1:t'" in vm.review()!!.batch.script())
+    }
+
+    @Test
+    fun a_failed_search_is_the_same_as_not_found() = runTest {
+        setUp()
+        gateway.uplinkFailure = SshError.Unreachable()
+        val vm = viewModel().also { it.start() }
+        assertNull(vm.ui.value.uplink)
+        assertNull(vm.ui.value.detectedUplink)
+        assertFalse(vm.ui.value.detectingUplink)
+    }
+
+    @Test
+    fun a_router_with_its_own_internet_is_not_searched() = runTest {
+        setUp()
+        gateway.snapshot = gateway.snapshot.copy(hasUplink = true)
+        viewModel().also { it.start() }
+        assertEquals(0, gateway.uplinkAsked)
     }
 
     @Test

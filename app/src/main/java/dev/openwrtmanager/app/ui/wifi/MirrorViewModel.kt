@@ -40,6 +40,9 @@ data class MirrorUi(
     /** This device's bridge ports, to pick the one cabled to the router. */
     val ports: List<String> = emptyList(),
     val uplink: String? = null,
+    /** The port found to lead to the router, when it could be found. */
+    val detectedUplink: String? = null,
+    val detectingUplink: Boolean = false,
     val warnings: List<String> = emptyList(),
     val error: String? = null,
     val blocked: MirrorBlock? = null,
@@ -69,12 +72,15 @@ class MirrorViewModel @Inject constructor(
                 val snap = gateways.current()?.snapshot() ?: throw IllegalStateException("not connected")
                 snapshot = snap
                 val activeId = profiles.observeActiveId().first()
-                val ports = vlanLayoutOf(snap.network)?.ports.orEmpty()
+                val layout = vlanLayoutOf(snap.network)
+                val ports = layout?.ports.orEmpty()
                 _ui.value = MirrorUi(
                     loading = false,
                     routers = profiles.observeAll().first().filter { it.id != activeId },
                     ports = ports,
-                    uplink = if ("wan" in ports) "wan" else ports.firstOrNull(),
+                    // Never guessed: a wrong port leaves guest devices without addresses and nothing says why.
+                    uplink = ports.singleOrNull(),
+                    detectingUplink = layout != null && ports.size > 1 && !snap.hasUplink,
                     blocked = when {
                         snap.hasUplink -> MirrorBlock.NOT_AN_ACCESS_POINT
                         ports.isEmpty() -> MirrorBlock.NOT_DSA
@@ -85,8 +91,23 @@ class MirrorViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 _ui.value = MirrorUi(loading = false, failed = true)
+                return@launch
             }
+            if (_ui.value.detectingUplink) detectUplink()
         }
+    }
+
+    private suspend fun detectUplink() {
+        val layout = snapshot?.let { vlanLayoutOf(it.network) }
+        val found = try {
+            layout?.let { gateways.current()?.detectUplink(it.bridge, it.ports) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        // A port the user already picked is theirs to keep.
+        _ui.update { it.copy(detectingUplink = false, detectedUplink = found, uplink = it.uplink ?: found) }
     }
 
     fun pickRouter(id: Long) {
@@ -125,7 +146,10 @@ class MirrorViewModel @Inject constructor(
         val ui = _ui.value
         val snap = snapshot ?: return null
         if (ui.router == null || ui.error != null) return null
-        val uplink = ui.uplink ?: return null
+        val uplink = ui.uplink ?: run {
+            _ui.update { it.copy(blocked = MirrorBlock.UPLINK_NOT_A_PORT) }
+            return null
+        }
         return when (val plan = ApMirror.plan(snap, ui.sources.filter { it.name in ui.chosen }, uplink)) {
             is MirrorPlan.Ready -> plan.change
             is MirrorPlan.Blocked -> {
