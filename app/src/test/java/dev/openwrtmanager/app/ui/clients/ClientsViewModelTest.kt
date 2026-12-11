@@ -65,6 +65,13 @@ class ClientsViewModelTest {
     }
 
     @Test
+    fun unreadable_wired_devices_are_shown() = runTest {
+        gateway.readings = gateway.readings.copy(neighboursUnreadable = true)
+        val vm = viewModel().also { it.refresh() }
+        assertTrue(ready(vm).wiredUnreadable)
+    }
+
+    @Test
     fun missing_sources_are_shown() = runTest {
         gateway.readings = gateway.readings.copy(missing = listOf("neighbours"))
         val vm = viewModel().also { it.refresh() }

@@ -31,6 +31,11 @@ data class ClientReadings(
     val wifi: List<WifiNetwork>,
     /** Sources that failed, in words: "leases", "Wi-Fi details", "neighbours". */
     val missing: List<String>,
+    /**
+     * The neighbour table answered with entries but none of them could be read, so wired devices
+     * are missing from the list. Wired devices come only from that table.
+     */
+    val neighboursUnreadable: Boolean = false,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -77,6 +82,10 @@ fun parseNeighbours(output: String): List<Neighbour> = output.lines().mapNotNull
     Neighbour(ip, device, normalMac(mac))
 }
 
+/** True when [output] lists neighbours with a MAC address but [parseNeighbours] reads none of them. */
+fun neighboursUnreadable(output: String, parsed: List<Neighbour>): Boolean =
+    parsed.isEmpty() && output.lines().any { " lladdr " in it }
+
 /** LuCI's host hints: MAC to name, with the local domain cut off ("Dexel.lan" becomes "Dexel"). */
 fun parseHostHints(text: String): Map<String, String> = try {
     json.parseToJsonElement(text).jsonObject.mapNotNull { (mac, value) ->
@@ -107,10 +116,12 @@ class ClientSources(private val ssh: SshExecutor) {
             val command = assoclistCommand(ifname) ?: return@flatMap emptyList()
             run(command)?.let { parseAssoclist(it, ifname) } ?: emptyList<Association>().also { missing += WIFI }
         }
-        val neighbours = run(CMD_NEIGH)?.let(::parseNeighbours) ?: emptyList<Neighbour>().also { missing += "neighbours" }
+        val neighbourText = run(CMD_NEIGH)
+        val neighbours = neighbourText?.let(::parseNeighbours) ?: emptyList<Neighbour>().also { missing += "neighbours" }
+        val unreadable = neighbourText != null && neighboursUnreadable(neighbourText, neighbours)
         // Only there when LuCI is installed; its absence is normal.
         val hints = run(CMD_HINTS)?.let(::parseHostHints).orEmpty()
-        return ClientReadings(leases, associations, neighbours, hints, wifi, missing.toList())
+        return ClientReadings(leases, associations, neighbours, hints, wifi, missing.toList(), unreadable)
     }
 
     private suspend fun run(command: String): String? {
