@@ -6,6 +6,7 @@ import dev.openwrtmanager.app.testing.FakeSshExecutor
 import dev.openwrtmanager.app.testing.Fixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,6 +109,28 @@ class ClientSourcesTest {
         val readings = ClientSources(ssh).read()
         assertEquals(listOf("Wi-Fi details", "neighbours"), readings.missing)
         assertEquals(4, readings.leases.size)
+    }
+
+    @Test
+    fun neighbours_in_an_unknown_form_are_flagged() = runTest {
+        val odd = "192.168.1.114 dev br-lan.1 lladdr 58:11:22:aa:00:03 some future state\n"
+        val readings = ClientSources(router().apply { respond(ClientSources.CMD_NEIGH, odd) }).read()
+        assertTrue(readings.neighbours.isEmpty())
+        assertTrue(readings.neighboursUnreadable)
+        assertEquals(emptyList<String>(), readings.missing)
+    }
+
+    @Test
+    fun a_readable_or_empty_neighbour_table_is_not_flagged() = runTest {
+        assertFalse(ClientSources(router()).read().neighboursUnreadable)
+        val busybox = router().apply { respond(ClientSources.CMD_NEIGH, Fixtures.read("ip_neigh_busybox.txt")) }
+        assertFalse(ClientSources(busybox).read().neighboursUnreadable)
+        val empty = router().apply { respond(ClientSources.CMD_NEIGH, "") }
+        assertFalse(ClientSources(empty).read().neighboursUnreadable)
+        val onlyFailed = router().apply { respond(ClientSources.CMD_NEIGH, "192.168.1.9 dev br-lan FAILED\n") }
+        assertFalse(ClientSources(onlyFailed).read().neighboursUnreadable)
+        val broken = router().apply { respond(ClientSources.CMD_NEIGH, "", exitCode = 1) }
+        assertFalse("a failed command is reported as missing instead", ClientSources(broken).read().neighboursUnreadable)
     }
 
     @Test

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material3.AlertDialog
@@ -206,6 +207,14 @@ fun ClientsScreen(
                                 text = "Partial results: ${state.missing.joinToString(", ")} did not respond.",
                                 icon = Icons.Default.Info,
                                 tone = BannerTone.INFO,
+                            )
+                        }
+
+                        if (state.wiredUnreadable) {
+                            BannerCard(
+                                text = "Wired devices may be missing: the router listed nearby devices in a form this app could not read.",
+                                icon = Icons.Default.Warning,
+                                tone = BannerTone.WARNING,
                             )
                         }
 

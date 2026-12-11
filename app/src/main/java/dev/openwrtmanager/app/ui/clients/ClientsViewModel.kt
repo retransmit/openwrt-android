@@ -36,6 +36,8 @@ sealed interface ClientsUi {
         /** Every blocked device, seen or not. */
         val blocked: List<Client>,
         val missing: List<String>,
+        /** The router listed nearby devices in a form the app could not read, so wired devices may be missing. */
+        val wiredUnreadable: Boolean = false,
         /** True when open connections may outlive a block (flow offloading on). */
         val offloading: Boolean,
         val message: String? = null,
@@ -85,6 +87,7 @@ class ClientsViewModel @Inject constructor(
                 online = clients.filter { it.link != ClientLink.OFFLINE },
                 blocked = clients.filter { it.blocked },
                 missing = readings.missing,
+                wiredUnreadable = readings.neighboursUnreadable,
                 offloading = BlockPlanner.offloadingOn(deviceConfig.firewall),
                 message = message,
             )
