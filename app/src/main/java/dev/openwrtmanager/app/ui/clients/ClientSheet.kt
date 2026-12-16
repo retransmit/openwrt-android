@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Lan
@@ -49,6 +51,7 @@ import dev.openwrtmanager.app.apply.ChangeSet
 import dev.openwrtmanager.app.clients.Client
 import dev.openwrtmanager.app.clients.ClientActions
 import dev.openwrtmanager.app.clients.ClientLink
+import dev.openwrtmanager.app.clients.PauseLength
 import dev.openwrtmanager.app.clients.Reservations
 import dev.openwrtmanager.app.ui.kit.BannerCard
 import dev.openwrtmanager.app.ui.kit.BannerTone
@@ -63,7 +66,7 @@ import dev.openwrtmanager.app.ui.theme.LocalExtraColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Confirm { RECONNECT, BLOCK, UNBLOCK, RESERVE }
+private enum class Confirm { RECONNECT, BLOCK, UNBLOCK, RESERVE, PAUSE, RESUME }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -110,6 +113,7 @@ internal fun ClientSheet(
                     Text(client.name ?: "Unnamed device", style = MaterialTheme.typography.titleLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (client.blocked) TagChip("Blocked", tone = ChipTone.ERROR)
+                        client.pausedUntil?.let { TagChip("Paused until $it", tone = ChipTone.WARNING) }
                         if (client.reserved) TagChip("Reserved", tone = ChipTone.ACCENT)
                         when (client.link) {
                             ClientLink.WIFI -> {
@@ -191,6 +195,20 @@ internal fun ClientSheet(
                 if (actions.block && client.blocked) {
                     FilledTonalButton(onClick = { confirm = Confirm.UNBLOCK }) { Text("Unblock") }
                 }
+                if (actions.pause && !client.blocked && client.pausedUntil == null) {
+                    OutlinedButton(onClick = { confirm = Confirm.PAUSE }) {
+                        Icon(Icons.Default.Pause, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pause")
+                    }
+                }
+                if (actions.pause && client.pausedUntil != null) {
+                    FilledTonalButton(onClick = { confirm = Confirm.RESUME }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Resume")
+                    }
+                }
             }
 
             val elsewhere = listOfNotNull(
@@ -237,6 +255,19 @@ internal fun ClientSheet(
         ) {
             confirm = null
             scope.launch { viewModel.unblock(client)?.let(onReview) }
+        }
+        Confirm.PAUSE -> PauseDialog(name, thisPhone, onDismiss = { confirm = null }) { length ->
+            confirm = null
+            scope.launch { viewModel.pause(client, length)?.let(onReview) }
+        }
+        Confirm.RESUME -> Ask(
+            title = "Resume $name?",
+            text = "It can reach the internet again straight away.",
+            action = "Resume",
+            onDismiss = { confirm = null },
+        ) {
+            confirm = null
+            scope.launch { viewModel.resume(client)?.let(onReview) }
         }
         Confirm.RESERVE -> ReserveDialog(client, onDismiss = { confirm = null }) { ip, hostName ->
             scope.launch {
@@ -330,4 +361,34 @@ internal fun duration(seconds: Long): String = when {
     seconds < 3_600 -> "${seconds / 60} min"
     seconds < 86_400 -> "${seconds / 3_600} h ${seconds % 3_600 / 60} min"
     else -> "${seconds / 86_400} d ${seconds % 86_400 / 3_600} h"
+}
+
+private val PAUSE_CHOICES = listOf(
+    "30 minutes" to PauseLength.Minutes(30),
+    "1 hour" to PauseLength.Minutes(60),
+    "2 hours" to PauseLength.Minutes(120),
+    "Until 07:00" to PauseLength.Until(java.time.LocalTime.of(7, 0)),
+)
+
+@Composable
+private fun PauseDialog(name: String, thisPhone: Boolean, onDismiss: () -> Unit, onPick: (PauseLength) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pause $name?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    buildString {
+                        if (thisPhone) append("This is the phone you are using. The app keeps working, but its internet stops.\n\n")
+                        append("Its internet stops straight away and comes back by itself at the end, even if this phone is off.")
+                    },
+                )
+                PAUSE_CHOICES.forEach { (label, length) ->
+                    TextButton(onClick = { onPick(length) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

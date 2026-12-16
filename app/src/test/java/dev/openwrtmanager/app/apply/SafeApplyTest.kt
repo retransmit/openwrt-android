@@ -81,10 +81,16 @@ class SafeApplyTest {
     @Test
     fun a_change_that_deletes_a_zone_restarts_the_firewall_after_the_reload() = runTest {
         assertEquals(ApplyOutcome.Applied, safeApply().apply(change.copy(restartFirewall = true)))
-        assertTrue(ssh.events.any { "reload_config && /etc/init.d/firewall restart || exit 20" in it })
+        assertTrue(ssh.events.any { "reload_config && { /etc/init.d/firewall restart; } || exit 20" in it })
         ssh.events.clear()
         assertEquals(ApplyOutcome.Applied, safeApply().apply(change))
         assertFalse(ssh.events.any { "firewall restart" in it })
+    }
+
+    @Test
+    fun a_change_with_its_own_step_runs_it_after_a_restart() = runTest {
+        assertEquals(ApplyOutcome.Applied, safeApply().apply(change.copy(restartFirewall = true, afterReload = "echo hi; true")))
+        assertTrue(ssh.events.any { "reload_config && { /etc/init.d/firewall restart && echo hi; true; } || exit 20" in it })
     }
 
     @Test
@@ -322,9 +328,19 @@ class ApplyScriptsTest {
     fun a_firewall_restart_runs_after_the_commit_and_never_in_the_rollback() {
         val restart = "/etc/init.d/firewall restart"
         val withRestart = ApplyScripts.apply(lines, setOf("wireless", "network"), "abcdef012345", 90, afterReload = restart)
-        assertTrue("uci commit wireless && uci commit network && reload_config && $restart || exit 20" in withRestart)
+        assertTrue("uci commit wireless && uci commit network && reload_config && { $restart; } || exit 20" in withRestart)
         val rollback = withRestart.substringAfter("<<'OWM_RB'").substringBefore("\nOWM_RB")
         assertFalse(restart in rollback)
         assertFalse(restart in script)
+    }
+
+    @Test
+    fun a_step_with_its_own_semicolons_cannot_swallow_a_failed_commit() {
+        val step = "for a in x; do :; done; true"
+        val out = ApplyScripts.apply(lines, setOf("wireless", "network"), "abcdef012345", 90, afterReload = step)
+        assertTrue("uci commit wireless && uci commit network && reload_config && { $step; } || exit 20" in out)
+        assertThrows(IllegalArgumentException::class.java) {
+            ApplyScripts.apply(lines, setOf("wireless", "network"), "abcdef012345", 90, afterReload = "true\nreboot")
+        }
     }
 }

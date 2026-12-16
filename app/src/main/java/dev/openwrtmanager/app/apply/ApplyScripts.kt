@@ -62,6 +62,7 @@ object ApplyScripts {
         afterReload: String? = null,
     ): String {
         check(lines, configs)
+        require(afterReload == null || '\n' !in afterReload) { "bad after-reload step" }
         require(PATH.matches(configDir)) { "bad config dir" }
         require(seconds in 1..600) { "bad timer" }
         val dir = workDir(token)
@@ -91,7 +92,7 @@ object ApplyScripts {
         out += "OWM_RB"
         out += "setsid sh $dir/rollback.sh >/dev/null 2>&1 </dev/null &"
         out += "touch $dir/armed"
-        val finish = if (afterReload == null) reload else "$reload && $afterReload"
+        val finish = if (afterReload == null) reload else "$reload && { $afterReload; }"
         out += configs.joinToString(" && ") { "$uci commit $it" } + " && $finish || exit $EXIT_COMMIT"
         out += END_MARKER
         return out.joinToString("\n")

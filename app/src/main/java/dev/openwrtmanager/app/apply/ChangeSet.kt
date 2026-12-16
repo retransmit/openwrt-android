@@ -19,6 +19,11 @@ data class ChangeSet(
      * in the live ruleset; only a restart builds it from scratch.
      */
     val restartFirewall: Boolean = false,
+    /**
+     * One line of shell the app builds, run once the change is committed and reloaded, never on
+     * rollback. Never user text.
+     */
+    val afterReload: String? = null,
 ) {
     fun isEmpty(): Boolean = batch.isEmpty()
 
@@ -33,7 +38,8 @@ data class ChangeSet(
             batch: UciBatch,
             checkInterfaces: List<String> = emptyList(),
             restartFirewall: Boolean = false,
-        ): ChangeSet = ChangeSet(title, summary, batch, batch.configs.any { it in DISRUPTIVE }, checkInterfaces, restartFirewall)
+            afterReload: String? = null,
+        ): ChangeSet = ChangeSet(title, summary, batch, batch.configs.any { it in DISRUPTIVE }, checkInterfaces, restartFirewall, afterReload)
     }
 }
 

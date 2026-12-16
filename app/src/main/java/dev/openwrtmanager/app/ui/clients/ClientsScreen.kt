@@ -343,6 +343,7 @@ private fun ClientRow(client: Client, onClick: () -> Unit) {
             if (client.reserved) TagChip("Reserved", tone = ChipTone.ACCENT)
             when {
                 client.blocked -> TagChip("Blocked", tone = ChipTone.ERROR)
+                client.pausedUntil != null -> TagChip("Paused", tone = ChipTone.WARNING)
                 client.link == ClientLink.WIRED -> TagChip("LAN")
                 client.band != null -> TagChip(client.band.label())
             }
