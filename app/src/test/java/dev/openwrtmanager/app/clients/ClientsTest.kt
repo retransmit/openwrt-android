@@ -162,7 +162,7 @@ class ClientsTest {
     fun main_router_with_wan_down_keeps_both() {
         val home = Client(pc, null, "192.168.1.114", ClientLink.WIRED, null, null, null, null, null, false, false)
         val down = router.copy(l3Devices = emptyMap())
-        assertEquals(ClientActions(reconnect = false, reserve = true, block = true), actionsFor(home, down))
+        assertEquals(ClientActions(reconnect = false, reserve = true, block = true, pause = true), actionsFor(home, down))
     }
 
     @Test

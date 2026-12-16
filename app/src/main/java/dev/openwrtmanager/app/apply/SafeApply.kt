@@ -46,7 +46,8 @@ class SafeApply(
         if (change.isEmpty()) return ApplyOutcome.Applied
         val token = tokenSource()
         val script = ApplyScripts.apply(change.batch.script().lines(), change.batch.configs, token, rollbackSeconds, configDir, uci, reload,
-            afterReload = firewallRestart.takeIf { change.restartFirewall },
+            afterReload = listOfNotNull(firewallRestart.takeIf { change.restartFirewall }, change.afterReload)
+                .joinToString(" && ").ifEmpty { null },
         )
 
         onPhase(ApplyPhase.Staging)

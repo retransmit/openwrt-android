@@ -20,6 +20,8 @@ data class Client(
     val connectedSeconds: Long?,
     val reserved: Boolean,
     val blocked: Boolean,
+    /** When a running pause ends, as the router's clock reads it ("21:40"); null when not paused. */
+    val pausedUntil: String? = null,
 )
 
 /** The config the client actions depend on. */
@@ -99,7 +101,8 @@ fun mergeClients(readings: ClientReadings, config: DeviceConfig): List<Client> {
     return wifi + wired + offline
 }
 
-data class ClientActions(val reconnect: Boolean, val reserve: Boolean, val block: Boolean)
+/** [pause]: a timed pause is possible, which also needs a WAN zone to reject towards. */
+data class ClientActions(val reconnect: Boolean, val reserve: Boolean, val block: Boolean, val pause: Boolean = false)
 
 /**
  * What can be done to [client] on this device, decided from config rather than from the internet
@@ -112,10 +115,12 @@ fun actionsFor(client: Client, config: DeviceConfig): ClientActions {
     // A client on a network that has its own gateway is bridged to another router: its traffic never
     // passes this device's forward chain, so a block here would do nothing.
     val routedHere = client.ip?.let { ip -> interfaceHolding(ip, config)?.opt("gateway") == null } ?: true
+    val block = config.firewallEnabled && wanZone && routedHere
     return ClientActions(
         reconnect = client.link == ClientLink.WIFI && client.ifname != null,
         reserve = reserve,
-        block = config.firewallEnabled && wanZone && routedHere,
+        block = block,
+        pause = block && PausePlanner.wanZone(config.firewall) != null,
     )
 }
 

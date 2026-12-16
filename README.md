@@ -62,6 +62,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Every device the router knows about, wired and wireless, merged from DHCP leases, the Wi-Fi association lists and the router's neighbour table, with names from LuCI's host hints.
 - Search by name, address or MAC, and filter by Wi-Fi, wired or blocked.
 - Reconnect a Wi-Fi device, block a device from the internet straight away, or reserve its address under a name of your choice.
+- Pause a device's internet for 30 minutes, an hour, two hours or until 07:00. The router ends the pause by itself, even with the phone off.
 
 **Firewall**
 - Port forwards from the internet: add, edit, turn on or off, remove.

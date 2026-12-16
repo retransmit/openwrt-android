@@ -86,4 +86,12 @@ class FakeClientsGateway(
         if (installWorks) hasWakeTool = true
         return installWorks
     }
+
+    var clock: java.time.LocalDateTime? = java.time.LocalDateTime.of(2026, 12, 17, 21, 10, 0)
+    var clockReads = 0
+
+    override suspend fun clock(): java.time.LocalDateTime? {
+        clockReads++
+        return clock
+    }
 }

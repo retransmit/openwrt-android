@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.openwrtmanager.app.apply.ChangeSet
 import dev.openwrtmanager.app.clients.BlockPlanner
+import dev.openwrtmanager.app.clients.PauseLength
+import dev.openwrtmanager.app.clients.PausePlanner
 import dev.openwrtmanager.app.clients.Client
 import dev.openwrtmanager.app.clients.ClientActions
 import dev.openwrtmanager.app.clients.ClientLink
@@ -91,7 +93,15 @@ class ClientsViewModel @Inject constructor(
             // An upgrade that kept settings may have lost the include file; without it blocks do nothing.
             if (!fileChecked && BlockPlanner.blockedMacs(deviceConfig.firewall).isNotEmpty()) fileChecked = gateway.ensureBlockFile()
             config = deviceConfig
-            val clients = mergeClients(readings, deviceConfig)
+            // Only read the clock when there is a pause to compare it with.
+            val paused = if (PausePlanner.pauses(deviceConfig.firewall).isEmpty()) {
+                emptyMap()
+            } else {
+                gateway.clock()?.let { now ->
+                    PausePlanner.active(deviceConfig.firewall, now).mapValues { (_, end) -> PausePlanner.describe(now, end) }
+                }.orEmpty()
+            }
+            val clients = mergeClients(readings, deviceConfig).map { it.copy(pausedUntil = paused[it.mac]) }
             val previous = _ui.value as? ClientsUi.Ready
             val message = previous?.message
             _ui.value = ClientsUi.Ready(
@@ -180,6 +190,34 @@ class ClientsViewModel @Inject constructor(
     suspend fun unblock(client: Client): ChangeSet? {
         val deviceConfig = freshConfig() ?: return null
         return BlockPlanner.unblock(deviceConfig.firewall, client.mac, label(client))
+    }
+
+    /** Plans a pause ending [length] from the router's own clock, never the phone's. */
+    suspend fun pause(client: Client, length: PauseLength): ChangeSet? {
+        val now = routerClock() ?: run {
+            say("Could not read the router's clock. Nothing was changed.")
+            return null
+        }
+        val deviceConfig = freshConfig() ?: return null
+        if (PausePlanner.wanZone(deviceConfig.firewall) == null) {
+            say("This router has no internet zone to pause against. Nothing was changed.")
+            return null
+        }
+        return PausePlanner.pause(deviceConfig.firewall, client.mac, label(client), now, length)
+    }
+
+    suspend fun resume(client: Client): ChangeSet? {
+        val now = routerClock()
+        val deviceConfig = freshConfig() ?: return null
+        return PausePlanner.resume(deviceConfig.firewall, client.mac, label(client), now)
+    }
+
+    private suspend fun routerClock(): java.time.LocalDateTime? = try {
+        gateways.current()?.clock()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /** Wakes a listed device. */

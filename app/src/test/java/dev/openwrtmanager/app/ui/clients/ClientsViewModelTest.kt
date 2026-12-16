@@ -254,4 +254,49 @@ class ClientsViewModelTest {
         assertTrue(ready(vm).wake.needsTool)
         assertTrue(ready(vm).message!!.startsWith("Could not install etherwake"))
     }
+
+    private fun pausing(mac: String, end: String) = gateway.config.copy(
+        firewall = UciConfig(
+            "firewall",
+            routerFirewall().sections + UciSection(
+                dev.openwrtmanager.app.clients.PausePlanner.section(mac), "rule", false, 99,
+                mapOf("src" to "*", "dest" to "wan", "src_mac" to mac, "target" to "REJECT", "stop_date" to end),
+                emptyMap(),
+            ),
+        ),
+    )
+
+    @Test
+    fun a_running_pause_shows_its_end_on_the_routers_clock() = runTest {
+        gateway.config = pausing(phone, "2026-12-17T21:40:00")
+        val vm = viewModel().also { it.refresh() }
+        assertEquals("21:40", ready(vm).online.first { it.mac == phone }.pausedUntil)
+        // An ended pause shows nothing.
+        gateway.clock = java.time.LocalDateTime.of(2026, 12, 17, 22, 0)
+        vm.refresh()
+        assertNull(ready(vm).online.first { it.mac == phone }.pausedUntil)
+    }
+
+    @Test
+    fun the_clock_is_only_read_when_a_pause_exists() = runTest {
+        viewModel().also { it.refresh() }
+        assertEquals(0, gateway.clockReads)
+    }
+
+    @Test
+    fun pause_is_planned_from_the_routers_clock() = runTest {
+        val vm = viewModel().also { it.refresh() }
+        val client = ready(vm).online.first { it.mac == phone }
+        val change = vm.pause(client, dev.openwrtmanager.app.clients.PauseLength.Minutes(30))!!
+        assertTrue(change.batch.script().lines().any { it.endsWith(".stop_date='2026-12-17T21:40:00'") })
+    }
+
+    @Test
+    fun pause_without_the_routers_clock_changes_nothing() = runTest {
+        gateway.clock = null
+        val vm = viewModel().also { it.refresh() }
+        val client = ready(vm).online.first { it.mac == phone }
+        assertNull(vm.pause(client, dev.openwrtmanager.app.clients.PauseLength.Minutes(30)))
+        assertTrue(ready(vm).message!!.startsWith("Could not read the router's clock"))
+    }
 }

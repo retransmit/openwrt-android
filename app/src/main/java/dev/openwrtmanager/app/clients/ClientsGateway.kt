@@ -27,6 +27,9 @@ interface ClientsGateway {
 
     /** Installs the etherwake package. Only ever on the person's request; false when it failed. */
     suspend fun installWakeTool(): Boolean
+
+    /** The router's wall clock, which pause rules are written in; null when it could not be read. */
+    suspend fun clock(): java.time.LocalDateTime?
 }
 
 fun interface ClientsGatewayProvider {
@@ -80,6 +83,9 @@ class SshClientsGateway(private val ssh: SshExecutor) : ClientsGateway {
         ssh.exec("$install >/dev/null 2>&1", timeoutMs = 180_000)
         return ssh.exec(WakeOnLan.CHECK_COMMAND).exitCode == 0
     }
+
+    override suspend fun clock(): java.time.LocalDateTime? =
+        ssh.exec(PausePlanner.CLOCK_COMMAND).takeIf { it.exitCode == 0 }?.stdout?.let(PausePlanner::parseClock)
 
     override suspend fun myAddress(): String? =
         ssh.exec("echo \$SSH_CLIENT").stdout.trim().substringBefore(' ').takeIf { ipv4ToLong(it) != null }
