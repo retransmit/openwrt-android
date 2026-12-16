@@ -68,6 +68,42 @@ class LiveRouterTest {
         }
     }
 
+    /** Home's batched read gives the same answers as the separate reads, in less time. Reads only. */
+    @Test
+    fun home_batch_matches_the_separate_reads_and_is_faster() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val router = RouterClient(ssh)
+                router.homeReading()
+                val separate = mutableListOf<Long>()
+                val batched = mutableListOf<Long>()
+                repeat(5) {
+                    var t = System.nanoTime()
+                    val system = router.systemInfo()
+                    val wifi = router.wifiNetworks()
+                    val leases = router.leaseCount()
+                    val uplink = router.uplinkDevice()
+                    separate += (System.nanoTime() - t) / 1_000_000
+                    t = System.nanoTime()
+                    val reading = router.homeReading()
+                    batched += (System.nanoTime() - t) / 1_000_000
+                    assertEquals("hostname on $host", system.hostname, reading.system?.hostname)
+                    assertEquals("Wi-Fi on $host", wifi.map { it.ifname to it.ssid }, reading.wifi?.map { it.ifname to it.ssid })
+                    assertEquals("leases on $host", leases, reading.leases)
+                    assertEquals("uplink on $host", uplink, reading.uplink)
+                }
+                println("LIVE $host: separate reads ${separate.sorted()[2]} ms, one batch ${batched.sorted()[2]} ms (median of 5)")
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Phase 2 reads: config snapshots, the Wi-Fi model, and what the guest wizard would do. Nothing is staged. */
     /** Downloads a backup and uploads it back for checking, then discards it. Never restores. */
     @Test

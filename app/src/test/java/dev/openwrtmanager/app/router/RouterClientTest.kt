@@ -163,4 +163,73 @@ class RouterClientTest {
         fake.respond(CMD_LEASES, "sh: date: not found\n")
         assertNull(client.leaseCount())
     }
+
+    @Test
+    fun home_reading_is_one_command_with_the_same_answers_as_the_separate_reads() = runTest {
+        fake.respond(CMD_LEASES, "1000\n0 aa:bb:cc:dd:ee:01 192.168.1.2 a *\n0 aa:bb:cc:dd:ee:02 192.168.1.3 b *\n")
+        val reading = client.homeReading()
+        assertEquals(1, fake.events.count { it == RouterClient.HOME_BATCH })
+        assertEquals(client.systemInfo(), reading.system)
+        assertEquals(client.wifiNetworks(), reading.wifi)
+        assertEquals(client.leaseCount(), reading.leases)
+        assertTrue(reading.uplinkRead)
+        assertEquals(client.uplinkDevice(), reading.uplink)
+        assertTrue("the client list was read", reading.wifi!!.sumOf { it.clientCount } > 0)
+    }
+
+    @Test
+    fun one_failed_source_does_not_blank_the_others() = runTest {
+        fake.respond("ubus call network.wireless status", "", exitCode = 4, stderr = "Command failed")
+        fake.respond(CMD_IFACES, "<garbage>")
+        val reading = client.homeReading()
+        assertEquals("Home-Router", reading.system?.hostname)
+        assertNull(reading.wifi)
+        assertFalse("a bad dump is not \"no uplink\"", reading.uplinkRead)
+        assertNull(reading.uplink)
+    }
+
+    @Test
+    fun a_router_without_ubus_reads_as_nothing() = runTest {
+        val reading = RouterClient(FakeSshExecutor()).homeReading()
+        assertNull(reading.system)
+        assertNull(reading.wifi)
+        assertNull(reading.leases)
+        assertFalse(reading.uplinkRead)
+    }
+
+    @Test
+    fun batch_sections_are_split_and_a_cut_short_one_is_dropped() {
+        val output = "@@owm board\n{\"a\":1}\n@@owm-rc 0\n@@owm info\n\n@@owm-rc 4\n@@owm clients phy0-ap0\n{\"clients\":{}}\n"
+        val sections = parseBatch(output)
+        assertEquals(BatchSection("{\"a\":1}\n", 0), sections["board"])
+        assertEquals(4, sections["info"]?.exitCode)
+        assertNull("no end line", sections["clients phy0-ap0"])
+    }
+
+    @Test
+    fun batch_parsing_survives_crlf_stray_lines_and_bad_end_lines() {
+        val output = "stray banner\r\n@@owm board\r\n{}\r\n@@owm-rc 0\r\n@@owm info\r\n{}\r\n@@owm-rc x\r\n@@owm leases\r\n1\r\n\r\n@@owm-rc 1\r\n"
+        val sections = parseBatch(output)
+        assertEquals(BatchSection("{}\n", 0), sections["board"])
+        assertNull("an end line without a number closes nothing", sections["info"])
+        assertEquals(1, sections["leases"]?.exitCode)
+        assertEquals(setOf("board", "leases"), sections.keys)
+    }
+
+    @Test
+    fun a_shell_that_printed_nothing_did_not_answer() = runTest {
+        fake.handler = { if (it == RouterClient.HOME_BATCH) dev.openwrtmanager.app.ssh.ExecResult(126, "", "sh: denied") else null }
+        val reading = client.homeReading()
+        assertFalse(reading.answered)
+        assertNull(reading.system)
+    }
+
+    @Test
+    fun the_batch_script_reads_only() {
+        val script = RouterClient.HOME_BATCH
+        for (word in listOf("uci ", "set ", "commit", "reboot", "rm ", ">")) {
+            val unsafe = if (word == ">") Regex(">[^&]").containsMatchIn(script.replace("2>/dev/null", "")) else word in script
+            assertFalse("'$word' in the batch", unsafe)
+        }
+    }
 }

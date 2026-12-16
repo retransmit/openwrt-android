@@ -3,6 +3,7 @@ package dev.openwrtmanager.app.router
 import dev.openwrtmanager.app.domain.Counters
 import dev.openwrtmanager.app.domain.SystemInfo
 import dev.openwrtmanager.app.domain.WifiNetwork
+import dev.openwrtmanager.app.ssh.ExecResult
 import dev.openwrtmanager.app.ssh.SshExecutor
 import dev.openwrtmanager.app.ssh.shellQuote
 import kotlinx.serialization.DeserializationStrategy
@@ -29,6 +30,49 @@ data class InterfaceStatus(
     val rxBytes: Long?,
     val txBytes: Long?,
 )
+
+/**
+ * Everything Home shows that changes slowly, read in one go. A null field is a source that failed;
+ * [uplinkRead] says whether the uplink answer can be trusted, because null there also means "none".
+ */
+data class HomeReading(
+    val system: SystemInfo?,
+    val wifi: List<WifiNetwork>?,
+    /** Unexpired leases; null when the device runs no DHCP server or the read failed. */
+    val leases: Int?,
+    val uplinkRead: Boolean,
+    val uplink: String?,
+    /** At least one section came back whole, so the router really answered. */
+    val answered: Boolean = true,
+)
+
+/** One section of a batched script's output: what its command printed and how it exited. */
+internal data class BatchSection(val text: String, val exitCode: Int)
+
+/**
+ * Splits the output of [RouterClient.HOME_BATCH] by its section lines. A section with no end line
+ * was cut short and is left out, so a half-read answer is never parsed as a whole one.
+ */
+internal fun parseBatch(output: String): Map<String, BatchSection> {
+    val sections = linkedMapOf<String, BatchSection>()
+    var name: String? = null
+    val text = StringBuilder()
+    for (line in output.lineSequence()) {
+        when {
+            line.startsWith(RouterClient.MARK_RC) -> {
+                val code = line.removePrefix(RouterClient.MARK_RC).trim().toIntOrNull()
+                if (name != null && code != null) sections[name] = BatchSection(text.toString(), code)
+                name = null
+            }
+            line.startsWith(RouterClient.MARK) -> {
+                name = line.removePrefix(RouterClient.MARK).trim()
+                text.clear()
+            }
+            name != null -> text.append(line).append('\n')
+        }
+    }
+    return sections
+}
 
 class RouterClient(private val ssh: SshExecutor) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
@@ -90,7 +134,14 @@ class RouterClient(private val ssh: SshExecutor) {
     }
 
     suspend fun wifiNetworks(): List<WifiNetwork> {
-        return radios().values.flatMap { radio ->
+        val radios = radios()
+        val counts = radios.values.flatMap { it.interfaces }.filter { it.config.mode == "ap" }
+            .mapNotNull { it.ifname }.associateWith { clientCount(it) }
+        return wifiOf(radios) { counts[it] ?: 0 }
+    }
+
+    private fun wifiOf(radios: Map<String, RadioDto>, clientCount: (String) -> Int): List<WifiNetwork> =
+        radios.values.flatMap { radio ->
             radio.interfaces.filter { it.config.mode == "ap" }.map { iface ->
                 WifiNetwork(
                     ifname = iface.ifname,
@@ -102,7 +153,6 @@ class RouterClient(private val ssh: SshExecutor) {
                 )
             }
         }
-    }
 
     /** Unexpired DHCP leases; null when the device runs no DHCP server. */
     suspend fun leaseCount(): Int? {
@@ -115,7 +165,10 @@ class RouterClient(private val ssh: SshExecutor) {
     /** A missing or failing hostapd object must not break the Wi-Fi list, so this never throws RouterError. */
     private suspend fun clientCount(ifname: String): Int {
         if (!SAFE_IFNAME.matches(ifname)) return 0
-        val result = ssh.exec("ubus call hostapd.$ifname get_clients")
+        return clientsIn(ssh.exec("ubus call hostapd.$ifname get_clients"))
+    }
+
+    private fun clientsIn(result: ExecResult): Int {
         if (result.exitCode != 0) return 0
         return try {
             json.decodeFromString(HostapdClientsDto.serializer(), result.stdout).clients.size
@@ -126,8 +179,45 @@ class RouterClient(private val ssh: SshExecutor) {
         }
     }
 
-    private suspend fun <T> ubus(command: String, serializer: DeserializationStrategy<T>): T {
-        val result = ssh.exec(command)
+    /**
+     * Home's slow data in one command instead of one per source. Every round trip costs tens of
+     * milliseconds over Wi-Fi or a VPN, and there were eight or more of them, one per Wi-Fi
+     * network's client list among them.
+     */
+    suspend fun homeReading(): HomeReading {
+        // Each separate command had 10 seconds; the batch does the work of all of them.
+        val result = ssh.exec(HOME_BATCH, timeoutMs = BATCH_TIMEOUT_MS)
+        val sections = parseBatch(result.stdout)
+        fun <T> read(name: String, serializer: DeserializationStrategy<T>): T? {
+            val section = sections[name] ?: return null
+            return try {
+                decode(BATCH_COMMANDS.getValue(name), ExecResult(section.exitCode, section.text, ""), serializer)
+            } catch (_: RouterError) {
+                null
+            }
+        }
+        val board = read("board", BoardDto.serializer())
+        val info = read("info", InfoDto.serializer())
+        val radios = read("wireless", MapSerializer(String.serializer(), RadioDto.serializer()))
+        val dump = read("interfaces", InterfaceDumpDto.serializer())
+        val clients = sections.filterKeys { it.startsWith(CLIENTS) }.mapKeys { it.key.removePrefix(CLIENTS) }
+        val wifi = radios?.let { found ->
+            wifiOf(found) { ifname -> clients[ifname]?.let { clientsIn(ExecResult(it.exitCode, it.text, "")) } ?: 0 }
+        }
+        val leases = sections["leases"]?.takeIf { it.exitCode == 0 }?.let { countActiveLeases(it.text) }
+        return HomeReading(
+            system = if (board != null && info != null) toSystemInfo(board, info) else null,
+            wifi = wifi,
+            leases = leases,
+            uplinkRead = dump != null,
+            uplink = dump?.uplinkDevice(radios?.clientNetworks().orEmpty()),
+            answered = sections.isNotEmpty(),
+        )
+    }
+
+    private suspend fun <T> ubus(command: String, serializer: DeserializationStrategy<T>): T = decode(command, ssh.exec(command), serializer)
+
+    private fun <T> decode(command: String, result: ExecResult, serializer: DeserializationStrategy<T>): T {
         if (result.exitCode != 0) {
             if (result.exitCode == 127 || result.stderr.contains("not found")) throw RouterError.NotOpenWrt()
             throw RouterError.CommandFailed(command, result.stderr.trim())
@@ -141,7 +231,39 @@ class RouterClient(private val ssh: SshExecutor) {
         }
     }
 
-    private companion object {
-        val SAFE_IFNAME = Regex("[A-Za-z0-9_.-]+")
+    companion object {
+        private val SAFE_IFNAME = Regex("[A-Za-z0-9_.-]+")
+        private const val CLIENTS = "clients "
+        private const val BATCH_TIMEOUT_MS = 20_000L
+        const val MARK = "@@owm "
+        const val MARK_RC = "@@owm-rc "
+
+        private val BATCH_COMMANDS = linkedMapOf(
+            "board" to "ubus call system board",
+            "info" to "ubus call system info",
+            "wireless" to "ubus call network.wireless status",
+            "interfaces" to "ubus call network.interface dump",
+            // The router's own clock comes first: lease expiry times are in its time.
+            "leases" to "date +%s; cat /tmp/dhcp.leases 2>/dev/null",
+        )
+
+        /**
+         * Ends a section. The newline comes first because output need not end with one (a lease file
+         * saved without it): the end line must always start a line of its own, or the section is lost.
+         */
+        private const val END = "printf '\\n$MARK_RC%s\\n' \"\$?\""
+
+        /**
+         * One script, one section per source: a start line with its name, the output, and an end
+         * line with its exit code. No section can end the script early, and stderr is not needed.
+         */
+        val HOME_BATCH: String = (
+            BATCH_COMMANDS.map { (name, command) -> "echo '$MARK$name'; $command; $END" } +
+                // Client lists for every access point hostapd runs, whatever the Wi-Fi config says.
+                (
+                    "for o in \$(ubus list 'hostapd.*' 2>/dev/null); do echo \"$MARK$CLIENTS\${o#hostapd.}\"; " +
+                        "ubus call \"\$o\" get_clients; $END; done"
+                    )
+            ).joinToString("\n", postfix = "\n")
     }
 }
