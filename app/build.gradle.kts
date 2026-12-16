@@ -131,3 +131,20 @@ if (!providers.gradleProperty("OWA_KEYSTORE").isPresent &&
             "and OWA_KEY_PASSWORD to ~/.gradle/gradle.properties.",
     )
 }
+
+// Robolectric downloads its Android runtime itself, and that download fails on GitHub's runners.
+// Gradle fetches the jar instead and Robolectric runs offline from it. The version must match the
+// SDK the tests ask for (@Config(sdk = [34])) and the Robolectric release.
+val robolectricRuntime: Configuration by configurations.creating
+dependencies {
+    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+}
+val robolectricJars = tasks.register<Copy>("robolectricJars") {
+    from(robolectricRuntime)
+    into(layout.buildDirectory.dir("robolectric-jars"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
+}
