@@ -227,9 +227,67 @@ class RouterClientTest {
     @Test
     fun the_batch_script_reads_only() {
         val script = RouterClient.HOME_BATCH
-        for (word in listOf("uci ", "set ", "commit", "reboot", "rm ", ">")) {
+        // uci only ever shows; anything else (set, delete, commit) would change the router.
+        assertTrue(Regex("""uci (?!-q show )""").findAll(script).none())
+        for (word in listOf("set ", "commit", "reboot", "rm ", ">")) {
             val unsafe = if (word == ">") Regex(">[^&]").containsMatchIn(script.replace("2>/dev/null", "")) else word in script
             assertFalse("'$word' in the batch", unsafe)
         }
+    }
+
+    private val neigh = "ip -4 neigh show"
+    private val zones = "uci -q show firewall | grep -E '=zone$|\\.network='"
+
+    @Test
+    fun online_counts_wifi_and_wired_like_the_clients_tab() = runTest {
+        fake.respond(
+            neigh,
+            """
+            192.168.1.20 dev br-lan lladdr 11:22:33:00:00:20 REACHABLE
+            192.168.1.21 dev br-lan lladdr 11:22:33:00:00:21 ref 1 used 0/0/0 probes 1 STALE
+            192.168.1.30 dev br-lan lladdr AA:BB:CC:00:00:01 REACHABLE
+            192.168.1.40 dev br-lan lladdr 11:22:33:00:00:40 FAILED
+            203.0.113.1 dev eth1 lladdr 11:22:33:00:00:99 REACHABLE
+            """.trimIndent(),
+        )
+        fake.respond(
+            zones,
+            """
+            firewall.cfg02dc81=zone
+            firewall.cfg02dc81.network='lan'
+            firewall.cfg03dc81=zone
+            firewall.cfg03dc81.network='wan' 'wan6'
+            """.trimIndent(),
+        )
+        // Two Wi-Fi clients, one of them also in the neighbour table; two wired; the ISP's gateway on eth1 left out.
+        assertEquals(4, client.homeReading().online)
+    }
+
+    @Test
+    fun online_is_unknown_without_the_neighbour_table() = runTest {
+        fake.respond(zones, "firewall.wan=zone\nfirewall.wan.network='wan wan6'")
+        assertNull(client.homeReading().online)
+    }
+
+    @Test
+    fun a_firewall_with_no_zone_networks_still_counts() = runTest {
+        fake.respond(neigh, "192.168.1.20 dev br-lan lladdr 11:22:33:00:00:20 REACHABLE")
+        fake.respond(zones, "", exitCode = 1)
+        assertEquals(3, client.homeReading().online)
+    }
+
+    @Test
+    fun wan_zone_networks_come_from_zone_sections_only() {
+        val show = """
+            firewall.lan=zone
+            firewall.lan.network='lan'
+            firewall.cfg03dc81=zone
+            firewall.cfg03dc81.network='wan wan6'
+            firewall.vpn=zone
+            firewall.vpn.network='tailscale'
+            firewall.other=forwarding
+            firewall.other.network='wan' 'guest'
+        """.trimIndent()
+        assertEquals(setOf("wan", "wan6"), wanZoneNetworksFromShow(show))
     }
 }

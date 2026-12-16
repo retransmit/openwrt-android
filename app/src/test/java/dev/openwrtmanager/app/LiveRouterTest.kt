@@ -104,6 +104,30 @@ class LiveRouterTest {
         }
     }
 
+    /** Home's client count is the number of online devices the Clients tab lists. Reads only. */
+    @Test
+    fun home_client_count_matches_the_clients_tab() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val gateway = dev.openwrtmanager.app.clients.SshClientsGateway(ssh)
+                val listed = dev.openwrtmanager.app.clients.mergeClients(gateway.readings(), gateway.config())
+                    .filter { it.link != dev.openwrtmanager.app.clients.ClientLink.OFFLINE }
+                val reading = RouterClient(ssh).homeReading()
+                println("LIVE $host: Clients tab ${listed.size} online, Home ${reading.online}, leases ${reading.leases}, Wi-Fi ${reading.wifi?.sumOf { it.clientCount }}")
+                // A device can come or go between the two reads, so allow one either way.
+                assertNotNull("online on $host", reading.online)
+                assertTrue("count on $host", kotlin.math.abs(listed.size - reading.online!!) <= 1)
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Phase 2 reads: config snapshots, the Wi-Fi model, and what the guest wizard would do. Nothing is staged. */
     /** Downloads a backup and uploads it back for checking, then discards it. Never restores. */
     @Test
