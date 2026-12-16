@@ -104,6 +104,35 @@ class LiveRouterTest {
         }
     }
 
+    /** Ping, traceroute and lookup from each router, as Diagnostics runs them. Reads only. */
+    @Test
+    fun diagnostics_run_from_the_router() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val diagnostics = dev.openwrtmanager.app.admin.SshDiagnosticsGateway(ssh)
+                val checks = listOf(
+                    dev.openwrtmanager.app.admin.DiagTool.PING to "1.1.1.1",
+                    dev.openwrtmanager.app.admin.DiagTool.TRACEROUTE to "1.1.1.1",
+                    dev.openwrtmanager.app.admin.DiagTool.LOOKUP to "openwrt.org",
+                    dev.openwrtmanager.app.admin.DiagTool.LOOKUP to "nope.invalid",
+                    dev.openwrtmanager.app.admin.DiagTool.PING to "no.such.host.invalid",
+                )
+                for ((tool, target) in checks) {
+                    val result = diagnostics.run(tool, target)
+                    println("LIVE $host $tool $target: ${result?.summary}")
+                    assertNotNull(result)
+                }
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Home's client count is the number of online devices the Clients tab lists. Reads only. */
     @Test
     fun home_client_count_matches_the_clients_tab() = runBlocking<Unit> {

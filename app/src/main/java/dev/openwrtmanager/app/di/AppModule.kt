@@ -167,6 +167,14 @@ object WifiModule {
     }
 
     @Provides
+    fun diagnosticsGatewayProvider(
+        connection: dev.openwrtmanager.app.connection.ConnectionManager,
+    ): dev.openwrtmanager.app.admin.DiagnosticsGatewayProvider = dev.openwrtmanager.app.admin.DiagnosticsGatewayProvider {
+        (connection.state.value as? dev.openwrtmanager.app.connection.ConnectionState.Online)
+            ?.let { dev.openwrtmanager.app.admin.SshDiagnosticsGateway(it.ssh) }
+    }
+
+    @Provides
     fun adminGatewayProvider(
         connection: dev.openwrtmanager.app.connection.ConnectionManager,
     ): dev.openwrtmanager.app.admin.AdminGatewayProvider = dev.openwrtmanager.app.admin.AdminGatewayProvider {
