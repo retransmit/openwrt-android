@@ -21,6 +21,12 @@ interface ClientsGateway {
     suspend fun myAddress(): String?
 
     suspend fun interfaces(): List<dev.openwrtmanager.app.router.InterfaceStatus>
+
+    /** Sends a Wake-on-LAN packet out of [device]. Not a config change. */
+    suspend fun wake(mac: String, device: String): WakeResult
+
+    /** Installs the etherwake package. Only ever on the person's request; false when it failed. */
+    suspend fun installWakeTool(): Boolean
 }
 
 fun interface ClientsGatewayProvider {
@@ -58,6 +64,22 @@ class SshClientsGateway(private val ssh: SshExecutor) : ClientsGateway {
     override suspend fun ensureBlockFile(): Boolean = ssh.exec(BlockPlanner.ensureFileCommand()).exitCode == 0
 
     override suspend fun interfaces(): List<dev.openwrtmanager.app.router.InterfaceStatus> = router.interfaces()
+
+    override suspend fun wake(mac: String, device: String): WakeResult {
+        val command = WakeOnLan.command(mac, device) ?: return WakeResult.FAILED
+        if (ssh.exec(WakeOnLan.CHECK_COMMAND).exitCode != 0) return WakeResult.NO_TOOL
+        return if (ssh.exec(command).exitCode == 0) WakeResult.SENT else WakeResult.FAILED
+    }
+
+    override suspend fun installWakeTool(): Boolean {
+        val tool = dev.openwrtmanager.app.admin.parseTool(ssh.exec(dev.openwrtmanager.app.admin.DETECT_TOOL_COMMAND).stdout) ?: return false
+        val update = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.UPDATE, null) ?: return false
+        val install = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.INSTALL, WakeOnLan.PACKAGE) ?: return false
+        // The package lists may be missing after a reboot; fetch them first, then install.
+        ssh.exec("$update >/dev/null 2>&1", timeoutMs = 180_000)
+        ssh.exec("$install >/dev/null 2>&1", timeoutMs = 180_000)
+        return ssh.exec(WakeOnLan.CHECK_COMMAND).exitCode == 0
+    }
 
     override suspend fun myAddress(): String? =
         ssh.exec("echo \$SSH_CLIENT").stdout.trim().substringBefore(' ').takeIf { ipv4ToLong(it) != null }

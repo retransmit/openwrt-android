@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -93,6 +94,7 @@ fun ClientsScreen(
     }
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<Client?>(null) }
+    var waking by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ClientFilter.ALL) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -104,6 +106,9 @@ fun ClientsScreen(
                 title = { Text("Clients") },
                 actions = {
                     if (ui is ClientsUi.Ready) {
+                        IconButton(onClick = { waking = true }) {
+                            Icon(Icons.Default.PowerSettingsNew, contentDescription = "Wake a device")
+                        }
                         Box(Modifier.padding(end = 16.dp)) { LiveMarker() }
                     }
                 },
@@ -265,6 +270,9 @@ fun ClientsScreen(
                 applyViewModel.review(change) { viewModel.refresh() }
             },
         )
+    }
+    if (waking && ready != null) {
+        WakeSheet(ready, viewModel, onDismiss = { waking = false })
     }
     ApplySheet(applyViewModel)
 }
