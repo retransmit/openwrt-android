@@ -207,6 +207,24 @@ class RouterClientTest {
     }
 
     @Test
+    fun batch_parsing_survives_crlf_stray_lines_and_bad_end_lines() {
+        val output = "stray banner\r\n@@owm board\r\n{}\r\n@@owm-rc 0\r\n@@owm info\r\n{}\r\n@@owm-rc x\r\n@@owm leases\r\n1\r\n\r\n@@owm-rc 1\r\n"
+        val sections = parseBatch(output)
+        assertEquals(BatchSection("{}\n", 0), sections["board"])
+        assertNull("an end line without a number closes nothing", sections["info"])
+        assertEquals(1, sections["leases"]?.exitCode)
+        assertEquals(setOf("board", "leases"), sections.keys)
+    }
+
+    @Test
+    fun a_shell_that_printed_nothing_did_not_answer() = runTest {
+        fake.handler = { if (it == RouterClient.HOME_BATCH) dev.openwrtmanager.app.ssh.ExecResult(126, "", "sh: denied") else null }
+        val reading = client.homeReading()
+        assertFalse(reading.answered)
+        assertNull(reading.system)
+    }
+
+    @Test
     fun the_batch_script_reads_only() {
         val script = RouterClient.HOME_BATCH
         for (word in listOf("uci ", "set ", "commit", "reboot", "rm ", ">")) {

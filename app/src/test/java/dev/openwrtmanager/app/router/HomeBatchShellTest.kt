@@ -33,7 +33,7 @@ class HomeBatchShellTest {
                 """
                 |#!/bin/sh
                 |case "${'$'}*" in
-                |  "list hostapd.*") echo hostapd.phy0-ap0 ;;
+                |  "list hostapd.*") printf 'hostapd.phy0-ap0\nhostapd.phy1-ap0\n' ;;
                 |  "call system board") cat '${fixture("board.json")}' ;;
                 |  "call system info") cat '${fixture("info.json")}' ;;
                 |  "call network.wireless status") cat '${fixture("wireless.json")}' ;;
@@ -48,7 +48,12 @@ class HomeBatchShellTest {
             val shell = object : SshExecutor {
                 override suspend fun exec(command: String, timeoutMs: Long, stdin: String?): ExecResult {
                     // Through a file: on Windows, Java mangles quotes inside a command-line argument.
-                    val script = File(dir, "batch.sh").apply { writeText("ubus() { sh '$ubus' \"\$@\"; }\n$command") }
+                    val script = File(dir, "batch.sh").apply { writeText(
+                        "ubus() { sh '$ubus' \"\$@\"; }\n" +
+                            // A lease file saved without a final newline, in place of the host's own /tmp.
+                            "cat() { if [ \"\$1\" = /tmp/dhcp.leases ]; then printf '0 aa:bb:cc:dd:ee:01 192.168.1.2 laptop *'; " +
+                            "else command cat \"\$@\"; fi; }\n$command",
+                    ) }
                     val process = ProcessBuilder("sh", script.path.replace('\\', '/')).start()
                     val out = process.inputStream.bufferedReader().readText()
                     process.waitFor(10, TimeUnit.SECONDS)
@@ -64,6 +69,8 @@ class HomeBatchShellTest {
             val wifi = reading.wifi!!
             assertTrue(wifi.isNotEmpty())
             assertTrue("clients read through the hostapd loop", wifi.first { it.ifname == "phy0-ap0" }.clientCount > 0)
+            assertEquals("a lease file with no final newline still counts", 1, reading.leases)
+            assertTrue(reading.answered)
         } finally {
             dir.deleteRecursively()
         }

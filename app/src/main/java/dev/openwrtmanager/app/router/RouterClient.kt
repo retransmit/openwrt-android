@@ -42,6 +42,8 @@ data class HomeReading(
     val leases: Int?,
     val uplinkRead: Boolean,
     val uplink: String?,
+    /** At least one section came back whole, so the router really answered. */
+    val answered: Boolean = true,
 )
 
 /** One section of a batched script's output: what its command printed and how it exited. */
@@ -183,7 +185,8 @@ class RouterClient(private val ssh: SshExecutor) {
      * network's client list among them.
      */
     suspend fun homeReading(): HomeReading {
-        val result = ssh.exec(HOME_BATCH)
+        // Each separate command had 10 seconds; the batch does the work of all of them.
+        val result = ssh.exec(HOME_BATCH, timeoutMs = BATCH_TIMEOUT_MS)
         val sections = parseBatch(result.stdout)
         fun <T> read(name: String, serializer: DeserializationStrategy<T>): T? {
             val section = sections[name] ?: return null
@@ -208,6 +211,7 @@ class RouterClient(private val ssh: SshExecutor) {
             leases = leases,
             uplinkRead = dump != null,
             uplink = dump?.uplinkDevice(radios?.clientNetworks().orEmpty()),
+            answered = sections.isNotEmpty(),
         )
     }
 
@@ -230,6 +234,7 @@ class RouterClient(private val ssh: SshExecutor) {
     companion object {
         private val SAFE_IFNAME = Regex("[A-Za-z0-9_.-]+")
         private const val CLIENTS = "clients "
+        private const val BATCH_TIMEOUT_MS = 20_000L
         const val MARK = "@@owm "
         const val MARK_RC = "@@owm-rc "
 
@@ -243,15 +248,21 @@ class RouterClient(private val ssh: SshExecutor) {
         )
 
         /**
+         * Ends a section. The newline comes first because output need not end with one (a lease file
+         * saved without it): the end line must always start a line of its own, or the section is lost.
+         */
+        private const val END = "printf '\\n$MARK_RC%s\\n' \"\$?\""
+
+        /**
          * One script, one section per source: a start line with its name, the output, and an end
          * line with its exit code. No section can end the script early, and stderr is not needed.
          */
         val HOME_BATCH: String = (
-            BATCH_COMMANDS.map { (name, command) -> "echo '$MARK$name'; $command; echo \"$MARK_RC\$?\"" } +
+            BATCH_COMMANDS.map { (name, command) -> "echo '$MARK$name'; $command; $END" } +
                 // Client lists for every access point hostapd runs, whatever the Wi-Fi config says.
                 (
                     "for o in \$(ubus list 'hostapd.*' 2>/dev/null); do echo \"$MARK$CLIENTS\${o#hostapd.}\"; " +
-                        "ubus call \"\$o\" get_clients; echo \"$MARK_RC\$?\"; done"
+                        "ubus call \"\$o\" get_clients; $END; done"
                     )
             ).joinToString("\n", postfix = "\n")
     }

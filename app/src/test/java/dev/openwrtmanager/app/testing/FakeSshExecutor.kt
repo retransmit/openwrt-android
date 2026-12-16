@@ -68,8 +68,8 @@ class FakeSshExecutor(
         fun section(name: String, command: String) {
             val result = run(command)
             out.append(BATCH_MARK).append(name).append('\n')
-            out.append(result.stdout)
-            if (result.stdout.isNotEmpty() && !result.stdout.endsWith('\n')) out.append('\n')
+            // As the script's printf does: a newline, then the end line, whatever the output ended with.
+            out.append(result.stdout).append('\n')
             out.append(BATCH_RC).append(result.exitCode).append('\n')
         }
         for (line in script.lines()) {
@@ -90,7 +90,7 @@ class FakeSshExecutor(
         const val BATCH_MARK = "@@owm "
         const val BATCH_RC = "@@owm-rc "
         const val LIST_HOSTAPD = "ubus list 'hostapd.*'"
-        val FIXED_SECTION = Regex("""^echo '@@owm (\S+)'; (.*); echo "@@owm-rc \$\?"$""")
+        val FIXED_SECTION = Regex("""^echo '@@owm (\S+)'; (.*); printf .*$""")
         val CLIENTS_CALL = Regex("""^ubus call (hostapd\.\S+) get_clients$""")
     }
 

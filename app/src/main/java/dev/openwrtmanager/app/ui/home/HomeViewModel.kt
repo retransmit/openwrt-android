@@ -238,7 +238,7 @@ class HomeViewModel @Inject constructor(
         // A failed read keeps the previous answer: only a successful one may say there is no uplink.
         val device = if (reading.uplinkRead) reading.uplink else uplink
         // Without an uplink there is no fast poll to time; this one command stands in for it.
-        if (device == null) noteResponse(readMs)
+        if (device == null && reading.answered) noteResponse(readMs)
         if (device != uplink) {
             uplink = device
             sampler.reset()
