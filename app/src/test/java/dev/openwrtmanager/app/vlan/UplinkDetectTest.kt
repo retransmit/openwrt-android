@@ -30,24 +30,38 @@ class UplinkDetectTest {
 
     @Test
     fun the_port_that_learned_the_gateway_is_the_uplink() {
-        assertEquals("wan", UplinkDetect.parse(output(), ports))
-        assertEquals("lan2", UplinkDetect.parse(output(gatewayPort = "02 00"), ports))
+        assertEquals("wan", UplinkDetect.parse(output(), ports, "br-lan"))
+        assertEquals("lan2", UplinkDetect.parse(output(gatewayPort = "02 00"), ports, "br-lan"))
     }
 
     @Test
     fun busybox_neighbour_lines_work_too() {
         val busybox = "192.168.0.1 dev br-lan.1 lladdr 8C:83:94:00:00:01 ref 1 used 0/0/0 probes 1 REACHABLE"
-        assertEquals("wan", UplinkDetect.parse(output(neighbour = busybox), ports))
+        assertEquals("wan", UplinkDetect.parse(output(neighbour = busybox), ports, "br-lan"))
+    }
+
+    @Test
+    fun conflicting_answers_for_the_gateway_choose_nothing() {
+        val two = "192.168.0.1 dev br-lan lladdr 8c:83:94:00:00:01 REACHABLE\n192.168.0.1 dev br-lan.1 lladdr 02:00:00:00:00:66 REACHABLE"
+        assertNull("two MACs claim the gateway", UplinkDetect.parse(output(neighbour = two), ports, "br-lan"))
+        val same = "192.168.0.1 dev br-lan lladdr 8c:83:94:00:00:01 REACHABLE\n192.168.0.1 dev br-lan.1 lladdr 8C:83:94:00:00:01 STALE"
+        assertEquals("one MAC seen twice is fine", "wan", UplinkDetect.parse(output(neighbour = same), ports, "br-lan"))
+        assertNull("only seen off the bridge", UplinkDetect.parse(output(neighbour = "192.168.0.1 dev phy0-sta0 lladdr 8c:83:94:00:00:01 REACHABLE"), ports, "br-lan"))
+        assertNull("a bridge with a longer name is not a VLAN", UplinkDetect.parse(output(neighbour = "192.168.0.1 dev br-lan2 lladdr 8c:83:94:00:00:01 REACHABLE"), ports, "br-lan"))
+        val off = "192.168.0.1 dev br-lan lladdr 8c:83:94:00:00:01 REACHABLE\n192.168.0.1 dev wan lladdr 02:00:00:00:00:66 REACHABLE"
+        assertEquals("other devices are ignored", "wan", UplinkDetect.parse(output(neighbour = off), ports, "br-lan"))
+        val twoPorts = output() + "8c 83 94 00 00 01 02 00 00 00 00 00 00 00 00 00\n"
+        assertNull("the gateway's MAC learned on two ports", UplinkDetect.parse(twoPorts, ports, "br-lan"))
     }
 
     @Test
     fun nothing_is_guessed() {
-        assertNull("no default route", UplinkDetect.parse(output(neighbour = ""), ports))
-        assertNull("gateway not answering", UplinkDetect.parse(output(neighbour = "192.168.0.1 dev br-lan FAILED"), ports))
-        assertNull("learned on Wi-Fi, not a cable port", UplinkDetect.parse(output(gatewayPort = "06 00"), ports))
-        assertNull("own address", UplinkDetect.parse(output(gatewayPort = "05 01"), ports))
-        assertNull("no hexdump", UplinkDetect.parse(output().substringBefore("OWM_FDB") + "OWM_FDB\n", ports))
-        assertNull(UplinkDetect.parse("", ports))
+        assertNull("no default route", UplinkDetect.parse(output(neighbour = ""), ports, "br-lan"))
+        assertNull("gateway not answering", UplinkDetect.parse(output(neighbour = "192.168.0.1 dev br-lan FAILED"), ports, "br-lan"))
+        assertNull("learned on Wi-Fi, not a cable port", UplinkDetect.parse(output(gatewayPort = "06 00"), ports, "br-lan"))
+        assertNull("own address", UplinkDetect.parse(output(gatewayPort = "05 01"), ports, "br-lan"))
+        assertNull("no hexdump", UplinkDetect.parse(output().substringBefore("OWM_FDB") + "OWM_FDB\n", ports, "br-lan"))
+        assertNull(UplinkDetect.parse("", ports, "br-lan"))
     }
 
     @Test
