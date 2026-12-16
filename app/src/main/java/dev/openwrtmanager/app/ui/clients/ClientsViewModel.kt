@@ -13,6 +13,9 @@ import dev.openwrtmanager.app.clients.DeviceConfig
 import dev.openwrtmanager.app.clients.Planned
 import dev.openwrtmanager.app.clients.ReservationProblem
 import dev.openwrtmanager.app.clients.Reservations
+import dev.openwrtmanager.app.clients.WakeOnLan
+import dev.openwrtmanager.app.clients.WakeResult
+import dev.openwrtmanager.app.clients.WakeTarget
 import dev.openwrtmanager.app.clients.actionsFor
 import dev.openwrtmanager.app.clients.mergeClients
 import kotlinx.coroutines.CancellationException
@@ -41,8 +44,15 @@ sealed interface ClientsUi {
         /** True when open connections may outlive a block (flow offloading on). */
         val offloading: Boolean,
         val message: String? = null,
+        /** Devices that could be woken, and where a typed MAC goes. */
+        val wakeTargets: List<WakeTarget> = emptyList(),
+        val lanDevice: String? = null,
+        val wake: WakeState = WakeState(),
     ) : ClientsUi
 }
+
+/** [needsTool]: the router lacks etherwake, so the sheet offers to install it. */
+data class WakeState(val needsTool: Boolean = false, val busy: Boolean = false)
 
 @HiltViewModel
 class ClientsViewModel @Inject constructor(
@@ -82,7 +92,8 @@ class ClientsViewModel @Inject constructor(
             if (!fileChecked && BlockPlanner.blockedMacs(deviceConfig.firewall).isNotEmpty()) fileChecked = gateway.ensureBlockFile()
             config = deviceConfig
             val clients = mergeClients(readings, deviceConfig)
-            val message = (_ui.value as? ClientsUi.Ready)?.message
+            val previous = _ui.value as? ClientsUi.Ready
+            val message = previous?.message
             _ui.value = ClientsUi.Ready(
                 online = clients.filter { it.link != ClientLink.OFFLINE },
                 blocked = clients.filter { it.blocked },
@@ -90,6 +101,9 @@ class ClientsViewModel @Inject constructor(
                 wiredUnreadable = readings.neighboursUnreadable,
                 offloading = BlockPlanner.offloadingOn(deviceConfig.firewall),
                 message = message,
+                wakeTargets = WakeOnLan.targets(readings, deviceConfig),
+                lanDevice = WakeOnLan.lanDevice(deviceConfig),
+                wake = previous?.wake ?: WakeState(),
             )
         } catch (e: CancellationException) {
             throw e
@@ -167,6 +181,63 @@ class ClientsViewModel @Inject constructor(
         val deviceConfig = freshConfig() ?: return null
         return BlockPlanner.unblock(deviceConfig.firewall, client.mac, label(client))
     }
+
+    /** Wakes a listed device. */
+    fun wake(target: WakeTarget) = send(target.mac, target.device, target.name ?: target.mac)
+
+    /** Wakes a typed MAC on the LAN. False when the text is not a MAC, so the sheet can say so. */
+    fun wakeMac(text: String): Boolean {
+        val mac = WakeOnLan.parseMac(text) ?: return false
+        val device = (_ui.value as? ClientsUi.Ready)?.lanDevice
+        if (device == null) {
+            say("This device has no LAN to send the wake-up on.")
+            return true
+        }
+        send(mac, device, mac)
+        return true
+    }
+
+    private fun send(mac: String, device: String, name: String) {
+        if (setWake { it.busy }) return
+        updateWake { it.copy(busy = true) }
+        viewModelScope.launch {
+            val result = try {
+                gateways.current()?.wake(mac, device) ?: WakeResult.FAILED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                WakeResult.FAILED
+            }
+            updateWake { it.copy(busy = false, needsTool = result == WakeResult.NO_TOOL) }
+            when (result) {
+                WakeResult.SENT -> say("Sent a wake-up to $name. A computer can take a minute to start.")
+                WakeResult.NO_TOOL -> Unit
+                WakeResult.FAILED -> say("Could not send the wake-up to $name.")
+            }
+        }
+    }
+
+    /** Installs etherwake after the person agreed to it. */
+    fun installWakeTool() {
+        if (setWake { it.busy }) return
+        updateWake { it.copy(busy = true) }
+        viewModelScope.launch {
+            val ok = try {
+                gateways.current()?.installWakeTool() == true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            updateWake { it.copy(busy = false, needsTool = !ok) }
+            say(if (ok) "Installed etherwake. You can wake devices now." else "Could not install etherwake. The router may have no internet connection.")
+        }
+    }
+
+    private fun setWake(check: (WakeState) -> Boolean): Boolean = (_ui.value as? ClientsUi.Ready)?.wake?.let(check) == true
+
+    private fun updateWake(change: (WakeState) -> WakeState) =
+        _ui.update { if (it is ClientsUi.Ready) it.copy(wake = change(it.wake)) else it }
 
     private fun say(message: String) = _ui.update { if (it is ClientsUi.Ready) it.copy(message = message) else it }
 

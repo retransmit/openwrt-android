@@ -120,7 +120,7 @@ fun actionsFor(client: Client, config: DeviceConfig): ClientActions {
 }
 
 /** The interface whose configured subnet holds [ip]. */
-private fun interfaceHolding(ip: String, config: DeviceConfig): dev.openwrtmanager.app.uci.UciSection? =
+internal fun interfaceHolding(ip: String, config: DeviceConfig): dev.openwrtmanager.app.uci.UciSection? =
     config.network.ofType("interface").firstOrNull { section ->
         configuredSubnets(UciConfig("network", listOf(section))).any { cidr ->
             val bits = cidr.substringAfter('/').toIntOrNull() ?: return@any false

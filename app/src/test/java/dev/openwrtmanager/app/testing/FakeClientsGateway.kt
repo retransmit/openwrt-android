@@ -69,4 +69,21 @@ class FakeClientsGateway(
         failure?.let { throw it }
         return interfaces
     }
+
+    var hasWakeTool = true
+    var installWorks = true
+    var installs = 0
+    val woken = mutableListOf<Pair<String, String>>()
+
+    override suspend fun wake(mac: String, device: String): dev.openwrtmanager.app.clients.WakeResult {
+        if (!hasWakeTool) return dev.openwrtmanager.app.clients.WakeResult.NO_TOOL
+        woken += mac to device
+        return dev.openwrtmanager.app.clients.WakeResult.SENT
+    }
+
+    override suspend fun installWakeTool(): Boolean {
+        installs++
+        if (installWorks) hasWakeTool = true
+        return installWorks
+    }
 }

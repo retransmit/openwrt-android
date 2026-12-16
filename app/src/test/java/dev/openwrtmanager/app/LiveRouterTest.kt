@@ -152,6 +152,29 @@ class LiveRouterTest {
         }
     }
 
+    /** Which devices Wake would offer, and whether etherwake is there. Sends nothing, installs nothing. */
+    @Test
+    fun wake_targets_and_tool_are_read() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val gateway = dev.openwrtmanager.app.clients.SshClientsGateway(ssh)
+                val config = gateway.config()
+                val targets = dev.openwrtmanager.app.clients.WakeOnLan.targets(gateway.readings(), config)
+                val tool = ssh.exec(dev.openwrtmanager.app.clients.WakeOnLan.CHECK_COMMAND).exitCode == 0
+                println("LIVE $host wake: LAN ${dev.openwrtmanager.app.clients.WakeOnLan.lanDevice(config)}, etherwake ${if (tool) "present" else "missing"}, ${targets.size} targets")
+                for (t in targets) println("LIVE $host   ${t.name ?: "-"} ${t.ip} on ${t.device}")
+                assertNotNull(dev.openwrtmanager.app.clients.WakeOnLan.lanDevice(config))
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Home's client count is the number of online devices the Clients tab lists. Reads only. */
     @Test
     fun home_client_count_matches_the_clients_tab() = runBlocking<Unit> {

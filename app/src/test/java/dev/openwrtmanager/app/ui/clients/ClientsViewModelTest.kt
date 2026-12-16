@@ -213,4 +213,45 @@ class ClientsViewModelTest {
         assertNull(SshClientsGateway.reconnectCommand("phy1;reboot", phone))
         assertNull(SshClientsGateway.reconnectCommand("phy1-ap0", "nope"))
     }
+
+    @Test
+    fun wakes_listed_and_typed_devices() = runTest {
+        val vm = viewModel()
+        vm.refresh()
+        val printer = ready(vm).wakeTargets.first { it.name == "Printer" }
+        vm.wake(printer)
+        assertEquals("02:00:00:AA:00:0A" to "br-lan", gateway.woken.last())
+        assertTrue(ready(vm).message!!.startsWith("Sent a wake-up to Printer"))
+        vm.clearMessage()
+        assertFalse(vm.wakeMac("not a mac"))
+        assertTrue(vm.wakeMac("aa-bb-cc-00-00-01"))
+        assertEquals("AA:BB:CC:00:00:01" to "br-lan", gateway.woken.last())
+    }
+
+    @Test
+    fun offers_etherwake_only_when_missing_and_installs_on_request() = runTest {
+        gateway.hasWakeTool = false
+        val vm = viewModel()
+        vm.refresh()
+        vm.wakeMac("aabbcc000001")
+        assertTrue(ready(vm).wake.needsTool)
+        assertEquals(0, gateway.installs)
+        assertTrue(gateway.woken.isEmpty())
+        vm.installWakeTool()
+        assertEquals(1, gateway.installs)
+        assertFalse(ready(vm).wake.needsTool)
+        assertFalse(ready(vm).wake.busy)
+    }
+
+    @Test
+    fun a_failed_install_keeps_the_offer() = runTest {
+        gateway.hasWakeTool = false
+        gateway.installWorks = false
+        val vm = viewModel()
+        vm.refresh()
+        vm.wakeMac("aabbcc000001")
+        vm.installWakeTool()
+        assertTrue(ready(vm).wake.needsTool)
+        assertTrue(ready(vm).message!!.startsWith("Could not install etherwake"))
+    }
 }
