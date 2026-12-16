@@ -42,5 +42,5 @@ class SshWifiGateway(private val ssh: SshExecutor) : WifiGateway {
     override suspend fun installUsteer(): Boolean = steering.installUsteer(steering.packageManager())
 
     override suspend fun detectUplink(bridge: String, ports: List<String>): String? =
-        UplinkDetect.parse(ssh.exec(UplinkDetect.command(bridge)).stdout, ports)
+        UplinkDetect.parse(ssh.exec(UplinkDetect.command(bridge)).stdout, ports, bridge)
 }

@@ -7,7 +7,7 @@ package dev.openwrtmanager.app.vlan
  */
 object UplinkDetect {
     private val BRIDGE = Regex("[A-Za-z0-9._-]{1,15}")
-    private val MAC = Regex("""\blladdr ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\b""")
+    private val NEIGHBOUR = Regex("""^\S+ dev (\S+) lladdr ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\b""")
     private const val PORTS = "OWM_PORTS"
     private const val FDB = "OWM_FDB"
 
@@ -24,10 +24,18 @@ object UplinkDetect {
             "echo $FDB; hexdump -v -e '16/1 \"%02x \" \"\\n\"' $sys/brforward 2>/dev/null"
     }
 
-    /** The port in [ports] that leads to the gateway, or null when that cannot be told. */
-    fun parse(output: String, ports: List<String>): String? {
-        val neighbour = output.substringBefore(PORTS)
-        val gateway = MAC.find(neighbour)?.groupValues?.get(1)?.lowercase() ?: return null
+    /**
+     * The port in [ports] that leads to the gateway, or null when that cannot be told. Only the
+     * gateway's entries on [bridge] (or one of its VLANs, such as br-lan.1) count. When those disagree
+     * on its MAC, or the bridge learned that MAC on more than one port, something else is answering
+     * for the gateway and nothing is chosen: the person picks the port instead.
+     */
+    fun parse(output: String, ports: List<String>, bridge: String): String? {
+        val gateways = output.substringBefore(PORTS).lines().mapNotNull { line ->
+            val (device, mac) = NEIGHBOUR.find(line.trim())?.destructured ?: return@mapNotNull null
+            mac.lowercase().takeIf { device == bridge || device.startsWith("$bridge.") }
+        }.distinct()
+        val gateway = gateways.singleOrNull() ?: return null
         val numbers = output.substringAfter(PORTS, "").substringBefore(FDB).lines().mapNotNull { line ->
             val parts = line.trim().split(Regex("\\s+"))
             if (parts.size != 2) return@mapNotNull null

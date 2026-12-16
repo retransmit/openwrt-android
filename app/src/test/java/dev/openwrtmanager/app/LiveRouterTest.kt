@@ -18,6 +18,8 @@ import java.io.File
  * Read-only check against real routers. Skipped unless both variables are set:
  *   OWM_LIVE_HOSTS  comma separated addresses, for example 192.168.1.1,192.168.0.2
  *   OWM_LIVE_KEY    path to a private key that root accepts on those hosts
+ * The uplink test also needs OWM_LIVE_AP, an access point's address, and checks it finds wan
+ * there (or OWM_LIVE_AP_UPLINK, when the cable is in another port).
  * It runs only the status queries the Home screen uses and changes nothing on the router.
  */
 class LiveRouterTest {
@@ -130,6 +132,23 @@ class LiveRouterTest {
             } finally {
                 ssh.close()
             }
+        }
+    }
+
+    /** The access point's uplink port, found as "Add a network from my router" finds it. Reads only. */
+    @Test
+    fun uplink_port_is_found_on_the_access_point() = runBlocking<Unit> {
+        val host = System.getenv("OWM_LIVE_AP").orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live access point not configured", host.isNotEmpty() && keyPath.isNotEmpty())
+        val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, File(keyPath).readText(), SshjExecutor.probeFingerprint(host, 22)))
+        try {
+            val ports = listOf("lan1", "lan2", "lan3", "lan4", "wan")
+            val port = dev.openwrtmanager.app.vlan.UplinkDetect.parse(ssh.exec(dev.openwrtmanager.app.vlan.UplinkDetect.command("br-lan")).stdout, ports, "br-lan")
+            println("LIVE $host uplink: $port")
+            assertEquals(System.getenv("OWM_LIVE_AP_UPLINK") ?: "wan", port)
+        } finally {
+            ssh.close()
         }
     }
 
