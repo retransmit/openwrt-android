@@ -195,7 +195,7 @@ Known limits right now:
 - Each device is managed on its own. There is no "apply to all my access points" yet.
 - IPv6-only internet links are not detected as the uplink.
 - Firmware upgrades are out of scope.
-- This is a pre-release: port forwards, restoring a backup, installing packages and changing the root password have so far only been checked on test setups.
+- This is a pre-release: blocking a device, port forwards, restoring a backup, installing packages and changing the root password have so far only been checked on test setups.
 
 ## License
 
