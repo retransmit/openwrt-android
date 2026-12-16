@@ -228,21 +228,17 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun refreshSlowNow(router: RouterClient) {
-        val system = soft { router.systemInfo() }
-        val wifi = soft { router.wifiNetworks() }
         val started = time.nowMillis()
-        var answered = false
-        // Null also means "no lease file", as on an access point without DHCP; the router still answered.
-        val leases = soft { router.leaseCount().also { answered = true } }
-        val leaseMs = time.nowMillis() - started
+        // One command for everything that changes slowly; a transport failure still ends the session.
+        val reading = router.homeReading()
+        val readMs = time.nowMillis() - started
+        val system = reading.system
+        val wifi = reading.wifi
+        val leases = reading.leases
         // A failed read keeps the previous answer: only a successful one may say there is no uplink.
-        val device = try {
-            router.uplinkDevice()
-        } catch (e: RouterError) {
-            uplink
-        }
-        // Without an uplink there is no fast poll to time; the lease read is one command, so it stands in for it.
-        if (answered && device == null) noteResponse(leaseMs)
+        val device = if (reading.uplinkRead) reading.uplink else uplink
+        // Without an uplink there is no fast poll to time; this one command stands in for it.
+        if (device == null) noteResponse(readMs)
         if (device != uplink) {
             uplink = device
             sampler.reset()

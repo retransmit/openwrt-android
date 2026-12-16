@@ -53,7 +53,45 @@ class FakeSshExecutor(
         commands += command
         events += command
         handler?.invoke(command)?.let { return it }
+        batch(command)?.let { return it }
         return responses[command] ?: ExecResult(127, "", "not found")
+    }
+
+    /**
+     * Runs a batched script the way the router's shell would: each section's command is answered
+     * as if it had been sent on its own (and is recorded as such), wrapped in the section lines.
+     * `ubus list 'hostapd.*'` lists the hostapd objects this fake has client lists for.
+     */
+    private fun batch(script: String): ExecResult? {
+        if (!script.startsWith("echo '$BATCH_MARK")) return null
+        val out = StringBuilder()
+        fun section(name: String, command: String) {
+            val result = run(command)
+            out.append(BATCH_MARK).append(name).append('\n')
+            out.append(result.stdout)
+            if (result.stdout.isNotEmpty() && !result.stdout.endsWith('\n')) out.append('\n')
+            out.append(BATCH_RC).append(result.exitCode).append('\n')
+        }
+        for (line in script.lines()) {
+            val fixed = FIXED_SECTION.find(line)
+            when {
+                fixed != null -> section(fixed.groupValues[1], fixed.groupValues[2])
+                line.startsWith("for o in \$(ubus list 'hostapd.*'") -> {
+                    val listed = responses[LIST_HOSTAPD]?.takeIf { it.exitCode == 0 }?.stdout?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }
+                        ?: responses.keys.mapNotNull { CLIENTS_CALL.find(it)?.groupValues?.get(1) }.sorted()
+                    for (obj in listed) section("clients ${obj.removePrefix("hostapd.")}", "ubus call $obj get_clients")
+                }
+            }
+        }
+        return ExecResult(0, out.toString(), "")
+    }
+
+    private companion object {
+        const val BATCH_MARK = "@@owm "
+        const val BATCH_RC = "@@owm-rc "
+        const val LIST_HOSTAPD = "ubus list 'hostapd.*'"
+        val FIXED_SECTION = Regex("""^echo '@@owm (\S+)'; (.*); echo "@@owm-rc \$\?"$""")
+        val CLIENTS_CALL = Regex("""^ubus call (hostapd\.\S+) get_clients$""")
     }
 
     override suspend fun close() {
