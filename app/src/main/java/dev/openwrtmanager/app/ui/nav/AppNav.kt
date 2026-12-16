@@ -122,6 +122,7 @@ fun AppNav() {
                 onFirewall = { nav.navigate("firewall") },
                 onServices = { nav.navigate("services") },
                 onLogs = { nav.navigate("logs") },
+                onDiagnostics = { nav.navigate("diagnostics") },
                 onSystem = { nav.navigate("system") },
                 onPackages = { nav.navigate("packages") },
                 onBackup = { nav.navigate("backup") },
@@ -145,6 +146,7 @@ fun AppNav() {
         }
         composable("services") { ServicesScreen(onBack = { nav.popBackStack() }) }
         composable("logs") { LogsScreen(onBack = { nav.popBackStack() }) }
+        composable("diagnostics") { dev.openwrtmanager.app.ui.admin.DiagnosticsScreen(onBack = { nav.popBackStack() }) }
         composable("packages") { PackagesScreen(onBack = { nav.popBackStack() }) }
         composable("backup") { BackupScreen(onBack = { nav.popBackStack() }) }
         composable("editor") { ConfigListScreen(onOpen = { nav.navigate("editor/$it") }, onBack = { nav.popBackStack() }) }
@@ -187,6 +189,7 @@ private fun MainTabs(
     onFirewall: () -> Unit,
     onServices: () -> Unit,
     onLogs: () -> Unit,
+    onDiagnostics: () -> Unit,
     onSystem: () -> Unit,
     onPackages: () -> Unit,
     onBackup: () -> Unit,
@@ -240,6 +243,7 @@ private fun MainTabs(
                 onFirewall = onFirewall,
                 onServices = onServices,
                 onLogs = onLogs,
+                onDiagnostics = onDiagnostics,
                 onSystem = onSystem,
                 onPackages = onPackages,
                 onBackup = onBackup,

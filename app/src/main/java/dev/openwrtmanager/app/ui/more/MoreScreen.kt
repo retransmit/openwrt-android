@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
@@ -35,6 +36,7 @@ fun MoreScreen(
     onFirewall: () -> Unit,
     onServices: () -> Unit,
     onLogs: () -> Unit,
+    onDiagnostics: () -> Unit,
     onSystem: () -> Unit,
     onPackages: () -> Unit,
     onBackup: () -> Unit,
@@ -65,6 +67,8 @@ fun MoreScreen(
                 ListRow("Services", icon = Icons.Outlined.PlayCircle, detail = "Start, stop and enable init scripts", onClick = onServices)
                 RowDivider()
                 ListRow("Logs", icon = Icons.AutoMirrored.Outlined.Article, detail = "System and kernel log, live", onClick = onLogs)
+                RowDivider()
+                ListRow("Diagnostics", icon = Icons.Outlined.NetworkCheck, detail = "Ping, traceroute and name lookup from the router", onClick = onDiagnostics)
                 RowDivider()
                 ListRow("Packages", icon = Icons.Outlined.Inventory2, detail = "Installed software, install and remove", onClick = onPackages)
                 RowDivider()
