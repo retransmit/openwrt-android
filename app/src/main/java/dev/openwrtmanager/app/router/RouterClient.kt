@@ -1,5 +1,7 @@
 package dev.openwrtmanager.app.router
 
+import dev.openwrtmanager.app.clients.normalMac
+import dev.openwrtmanager.app.clients.parseNeighbours
 import dev.openwrtmanager.app.domain.Counters
 import dev.openwrtmanager.app.domain.SystemInfo
 import dev.openwrtmanager.app.domain.WifiNetwork
@@ -44,7 +46,33 @@ data class HomeReading(
     val uplink: String?,
     /** At least one section came back whole, so the router really answered. */
     val answered: Boolean = true,
+    /**
+     * Devices online now, counted the way the Clients tab lists them: Wi-Fi clients plus wired
+     * neighbours that are not on the internet side. Null when the neighbour table or the firewall
+     * zones could not be read.
+     */
+    val online: Int? = null,
 )
+
+/**
+ * Networks of the firewall zone holding `wan`, from `uci -q show firewall` lines of zone sections
+ * and their `network` options. Old configs write the networks as one space-separated string.
+ */
+internal fun wanZoneNetworksFromShow(text: String): Set<String> {
+    val zones = mutableSetOf<String>()
+    val networks = mutableMapOf<String, List<String>>()
+    for (line in text.lineSequence().map { it.trim() }) {
+        val key = line.substringBefore('=')
+        val value = line.substringAfter('=', "")
+        when {
+            !key.startsWith("firewall.") -> Unit
+            value == "zone" && key.count { it == '.' } == 1 -> zones += key.removePrefix("firewall.")
+            key.endsWith(".network") -> networks[key.removePrefix("firewall.").removeSuffix(".network")] =
+                value.split('\'', ' ', '\t').filter { it.isNotEmpty() }
+        }
+    }
+    return networks.filterKeys { it in zones }.values.filter { "wan" in it }.flatten().toSet()
+}
 
 /** One section of a batched script's output: what its command printed and how it exited. */
 internal data class BatchSection(val text: String, val exitCode: Int)
@@ -205,6 +233,16 @@ class RouterClient(private val ssh: SshExecutor) {
             wifiOf(found) { ifname -> clients[ifname]?.let { clientsIn(ExecResult(it.exitCode, it.text, "")) } ?: 0 }
         }
         val leases = sections["leases"]?.takeIf { it.exitCode == 0 }?.let { countActiveLeases(it.text) }
+        val wifiMacs = clients.values.flatMap { macsIn(it) }.toSet()
+        val neighbours = sections["neigh"]?.takeIf { it.exitCode == 0 }?.let { parseNeighbours(it.text) }
+        // grep exits 1 when the firewall has no zone with networks; that is an answer, not a failure.
+        val wanNetworks = sections["zones"]?.takeIf { it.exitCode == 0 || it.exitCode == 1 }?.let { wanZoneNetworksFromShow(it.text) }
+        val online = if (neighbours != null && wanNetworks != null && dump != null) {
+            val wan = dump.interfaces.filter { it.name in wanNetworks }.flatMap { listOfNotNull(it.device, it.l3Device) }.toSet()
+            (wifiMacs + neighbours.filter { it.device !in wan }.map { it.mac }).size
+        } else {
+            null
+        }
         return HomeReading(
             system = if (board != null && info != null) toSystemInfo(board, info) else null,
             wifi = wifi,
@@ -212,7 +250,20 @@ class RouterClient(private val ssh: SshExecutor) {
             uplinkRead = dump != null,
             uplink = dump?.uplinkDevice(radios?.clientNetworks().orEmpty()),
             answered = sections.isNotEmpty(),
+            online = online,
         )
+    }
+
+    /** MACs in one hostapd client list, upper case; none when the list failed. */
+    private fun macsIn(section: BatchSection): List<String> {
+        if (section.exitCode != 0) return emptyList()
+        return try {
+            json.decodeFromString(HostapdClientsDto.serializer(), section.text).clients.keys.map(::normalMac)
+        } catch (_: SerializationException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
     }
 
     private suspend fun <T> ubus(command: String, serializer: DeserializationStrategy<T>): T = decode(command, ssh.exec(command), serializer)
@@ -245,6 +296,10 @@ class RouterClient(private val ssh: SshExecutor) {
             "interfaces" to "ubus call network.interface dump",
             // The router's own clock comes first: lease expiry times are in its time.
             "leases" to "date +%s; cat /tmp/dhcp.leases 2>/dev/null",
+            // Wired devices: the Clients tab lists them from this table, whoever gave them their address.
+            "neigh" to "ip -4 neigh show",
+            // Zones and their networks only, to leave out neighbours on the internet side.
+            "zones" to "uci -q show firewall | grep -E '=zone\$|\\.network='",
         )
 
         /**

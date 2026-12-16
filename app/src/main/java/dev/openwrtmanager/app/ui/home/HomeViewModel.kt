@@ -252,12 +252,13 @@ class HomeViewModel @Inject constructor(
                 uplinkPresent = device != null,
                 system = system ?: old.system,
                 wifi = rows,
-                // Leases miss clients served by another DHCP server; Wi-Fi counts miss wired ones. Show the larger.
-                // Stays unknown until at least one of the two sources has answered.
-                clientTotal = if (leases == null && wifi == null && old.clientTotal == null) {
-                    null
-                } else {
-                    maxOf(leases ?: 0, rows.sumOf { it.clients })
+                // Counted like the Clients tab when the router lets us. Otherwise leases miss clients
+                // served by another DHCP server and Wi-Fi counts miss wired ones, so show the larger.
+                // Stays unknown until at least one source has answered.
+                clientTotal = when {
+                    reading.online != null -> reading.online
+                    leases == null && wifi == null && old.clientTotal == null -> null
+                    else -> maxOf(leases ?: 0, rows.sumOf { it.clients })
                 },
             )
         }

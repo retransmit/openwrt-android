@@ -296,6 +296,18 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun client_total_matches_the_clients_tab_when_the_neighbour_table_is_readable() = runTest(dispatcher) {
+        // Lease file empty, as with odhcpd giving out addresses: wired devices still count.
+        router.respond(CMD_LEASES, "1000\n")
+        router.respond("ip -4 neigh show", "192.168.1.20 dev br-lan lladdr 11:22:33:00:00:20 REACHABLE")
+        router.respond("uci -q show firewall | grep -E '=zone$|\\.network='", "firewall.wan=zone\nfirewall.wan.network='wan'")
+        addProfile()
+        val vm = start()
+        runCurrent()
+        assertEquals(3, vm.ui.value.clientTotal)
+    }
+
+    @Test
     fun client_total_is_never_below_connected_wifi_clients() = runTest(dispatcher) {
         // An access point can have an empty lease file while clients are connected over Wi-Fi.
         router.respond(CMD_LEASES, "1000\n")
