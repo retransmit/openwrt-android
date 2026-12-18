@@ -35,6 +35,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Edit networks: name, password, security (WPA2, WPA2/WPA3, WPA3, open), bands, hidden, client isolation, on or off.
 - Add and remove networks.
 - Radio settings: channel, channel width, transmit power, on or off.
+- Channel advice: the radio listens for nearby networks and suggests a quieter channel when one is clearly better. Radar (DFS) channels are skipped.
 - Join codes: show a QR code for any network and share it as an image.
 - Band steering: one network name across bands with roaming assistance (802.11k and 802.11v), optional fast roaming (802.11r), and a button to start the `usteer` daemon.
 
@@ -64,6 +65,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Reconnect a Wi-Fi device, block a device from the internet straight away, or reserve its address under a name of your choice.
 - Pause a device's internet for 30 minutes, an hour, two hours or until 07:00. The router ends the pause by itself, even with the phone off.
 - See how much data each device has used this month, from nlbwmon on the router. The app offers to install it.
+- Wake a sleeping computer with Wake-on-LAN, from the list of wired devices or by MAC address. This uses the etherwake package, which the app offers to install.
 
 **Firewall**
 - Port forwards from the internet: add, edit, turn on or off, remove.
@@ -74,6 +76,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Device name and time zone; change the root password (the app updates its own saved login to match); reboot.
 - Services: start, stop, restart, enable and disable. Services the app needs to reach the router (dropbear, network, rpcd) cannot be stopped or disabled from the app.
 - Live system and kernel logs with search.
+- Diagnostics: ping, traceroute and name lookup run from the router itself, each with a plain one-line answer.
 - Packages: list, search, install and remove (apk or opkg). Packages the system needs are protected.
 - Backup to your phone and restore from it, with a warning when a backup came from a different device.
 
@@ -187,6 +190,7 @@ Changes are built by pure functions from a snapshot of the current config, so th
 | 3 | VLANs: guest and IoT as VLANs, port roles, carrying networks to access points, health check | Done |
 | 4 | Network, clients, firewall, packages, services, logs, system, a generic config editor and a terminal | Done |
 | 5 | Material 3 redesign, readable speed graph, app icon, first release (0.1.0) | Done |
+| 6 | Faster Home, diagnostics, Wake-on-LAN, pausing a device, channel advice, data usage per device | Done |
 
 Known limits right now:
 
