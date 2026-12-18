@@ -7,6 +7,7 @@ import dev.openwrtmanager.app.apply.ChangeSet
 import dev.openwrtmanager.app.clients.BlockPlanner
 import dev.openwrtmanager.app.clients.PauseLength
 import dev.openwrtmanager.app.clients.PausePlanner
+import dev.openwrtmanager.app.clients.UsageReading
 import dev.openwrtmanager.app.clients.Client
 import dev.openwrtmanager.app.clients.ClientActions
 import dev.openwrtmanager.app.clients.ClientLink
@@ -50,11 +51,24 @@ sealed interface ClientsUi {
         val wakeTargets: List<WakeTarget> = emptyList(),
         val lanDevice: String? = null,
         val wake: WakeState = WakeState(),
+        val usage: UsageState = UsageState(),
     ) : ClientsUi
 }
 
 /** [needsTool]: the router lacks etherwake, so the sheet offers to install it. */
 data class WakeState(val needsTool: Boolean = false, val busy: Boolean = false)
+
+/**
+ * Data usage. [offered]: this device routes traffic, so usage can be counted here. [needsTool]: nlbwmon
+ * is missing. [since]: the day of the month the period started, when it is monthly.
+ */
+data class UsageState(
+    val offered: Boolean = false,
+    val byMac: Map<String, dev.openwrtmanager.app.clients.Usage> = emptyMap(),
+    val since: Int? = null,
+    val needsTool: Boolean = false,
+    val busy: Boolean = false,
+)
 
 @HiltViewModel
 class ClientsViewModel @Inject constructor(
@@ -66,6 +80,8 @@ class ClientsViewModel @Inject constructor(
     private var config: DeviceConfig? = null
     private var myAddress: String? = null
     private var fileChecked = false
+    /** Once nlbwmon is known to be missing, stop asking until it is installed. */
+    private var usageMissing = false
     private val loading = kotlinx.coroutines.sync.Mutex()
 
     /** Refreshes every 5 s until cancelled; the screen runs this only while it is visible. */
@@ -104,6 +120,7 @@ class ClientsViewModel @Inject constructor(
             val clients = mergeClients(readings, deviceConfig).map { it.copy(pausedUntil = paused[it.mac]) }
             val previous = _ui.value as? ClientsUi.Ready
             val message = previous?.message
+            val usage = readUsage(gateway, deviceConfig, previous?.usage)
             _ui.value = ClientsUi.Ready(
                 online = clients.filter { it.link != ClientLink.OFFLINE },
                 blocked = clients.filter { it.blocked },
@@ -114,6 +131,7 @@ class ClientsViewModel @Inject constructor(
                 wakeTargets = WakeOnLan.targets(readings, deviceConfig),
                 lanDevice = WakeOnLan.lanDevice(deviceConfig),
                 wake = previous?.wake ?: WakeState(),
+                usage = usage,
             )
         } catch (e: CancellationException) {
             throw e
@@ -271,6 +289,56 @@ class ClientsViewModel @Inject constructor(
             say(if (ok) "Installed etherwake. You can wake devices now." else "Could not install etherwake. The router may have no internet connection.")
         }
     }
+
+    /** Usage is only counted where traffic is routed, which is also where Block works. */
+    private suspend fun readUsage(gateway: dev.openwrtmanager.app.clients.ClientsGateway, config: DeviceConfig, previous: UsageState?): UsageState {
+        val offered = config.firewallEnabled && PausePlanner.wanZone(config.firewall) != null
+        if (!offered) return UsageState()
+        val busy = previous?.busy ?: false
+        if (usageMissing) return UsageState(offered = true, needsTool = true, busy = busy)
+        return when (val reading = try {
+            gateway.usage()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UsageReading.Failed
+        }) {
+            is UsageReading.Ready -> UsageState(offered = true, byMac = reading.byMac, since = reading.since, busy = busy)
+            UsageReading.NoTool -> {
+                usageMissing = true
+                UsageState(offered = true, needsTool = true, busy = busy)
+            }
+            // Keep the last totals through a failed read rather than blanking them.
+            UsageReading.Failed -> previous?.copy(offered = true) ?: UsageState(offered = true)
+        }
+    }
+
+    fun installUsageTool() {
+        if ((_ui.value as? ClientsUi.Ready)?.usage?.busy == true) return
+        updateUsage { it.copy(busy = true) }
+        viewModelScope.launch {
+            val ok = try {
+                gateways.current()?.installUsageTool() == true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (ok) usageMissing = false
+            updateUsage { it.copy(busy = false, needsTool = !ok) }
+            say(
+                if (ok) {
+                    "Installed nlbwmon. It counts from now on, so totals start at zero."
+                } else {
+                    "Could not install nlbwmon. The router may have no internet connection."
+                },
+            )
+            load()
+        }
+    }
+
+    private fun updateUsage(change: (UsageState) -> UsageState) =
+        _ui.update { if (it is ClientsUi.Ready) it.copy(usage = change(it.usage)) else it }
 
     private fun setWake(check: (WakeState) -> Boolean): Boolean = (_ui.value as? ClientsUi.Ready)?.wake?.let(check) == true
 

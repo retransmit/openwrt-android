@@ -299,4 +299,46 @@ class ClientsViewModelTest {
         assertNull(vm.pause(client, dev.openwrtmanager.app.clients.PauseLength.Minutes(30)))
         assertTrue(ready(vm).message!!.startsWith("Could not read the router's clock"))
     }
+
+    @Test
+    fun usage_is_shown_per_device_where_traffic_is_routed() = runTest {
+        gateway.usageReading = dev.openwrtmanager.app.clients.UsageReading.Ready(
+            mapOf(phone to dev.openwrtmanager.app.clients.Usage(1_000, 200)), 1,
+        )
+        val vm = viewModel().also { it.refresh() }
+        val usage = ready(vm).usage
+        assertTrue(usage.offered)
+        assertFalse(usage.needsTool)
+        assertEquals(dev.openwrtmanager.app.clients.Usage(1_000, 200), usage.byMac[phone])
+    }
+
+    @Test
+    fun a_missing_counter_is_asked_about_once_and_offered_for_install() = runTest {
+        val vm = viewModel().also { it.refresh() }
+        assertTrue(ready(vm).usage.needsTool)
+        vm.refresh()
+        vm.refresh()
+        assertEquals("nlbwmon is not asked for again once it is known to be missing", 1, gateway.usageReads)
+        vm.installUsageTool()
+        assertEquals(1, gateway.usageInstalls)
+        assertFalse(ready(vm).usage.needsTool)
+        assertTrue(ready(vm).message!!.startsWith("Installed nlbwmon"))
+    }
+
+    @Test
+    fun a_failed_read_keeps_the_last_totals() = runTest {
+        gateway.usageReading = dev.openwrtmanager.app.clients.UsageReading.Ready(mapOf(phone to dev.openwrtmanager.app.clients.Usage(5, 5)), 1)
+        val vm = viewModel().also { it.refresh() }
+        gateway.usageReading = dev.openwrtmanager.app.clients.UsageReading.Failed
+        vm.refresh()
+        assertEquals(dev.openwrtmanager.app.clients.Usage(5, 5), ready(vm).usage.byMac[phone])
+    }
+
+    @Test
+    fun usage_is_not_offered_without_a_firewall() = runTest {
+        gateway.config = gateway.config.copy(firewallEnabled = false)
+        val vm = viewModel().also { it.refresh() }
+        assertFalse(ready(vm).usage.offered)
+        assertEquals(0, gateway.usageReads)
+    }
 }

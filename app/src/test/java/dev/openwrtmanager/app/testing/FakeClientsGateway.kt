@@ -94,4 +94,20 @@ class FakeClientsGateway(
         clockReads++
         return clock
     }
+
+    var usageReading: dev.openwrtmanager.app.clients.UsageReading = dev.openwrtmanager.app.clients.UsageReading.NoTool
+    var usageReads = 0
+    var usageInstalls = 0
+    var usageInstallWorks = true
+
+    override suspend fun usage(): dev.openwrtmanager.app.clients.UsageReading {
+        usageReads++
+        return usageReading
+    }
+
+    override suspend fun installUsageTool(): Boolean {
+        usageInstalls++
+        if (usageInstallWorks) usageReading = dev.openwrtmanager.app.clients.UsageReading.Ready(emptyMap(), 1)
+        return usageInstallWorks
+    }
 }

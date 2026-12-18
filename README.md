@@ -63,6 +63,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Search by name, address or MAC, and filter by Wi-Fi, wired or blocked.
 - Reconnect a Wi-Fi device, block a device from the internet straight away, or reserve its address under a name of your choice.
 - Pause a device's internet for 30 minutes, an hour, two hours or until 07:00. The router ends the pause by itself, even with the phone off.
+- See how much data each device has used this month, from nlbwmon on the router. The app offers to install it.
 
 **Firewall**
 - Port forwards from the internet: add, edit, turn on or off, remove.

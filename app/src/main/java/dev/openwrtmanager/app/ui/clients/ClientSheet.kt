@@ -51,6 +51,7 @@ import dev.openwrtmanager.app.apply.ChangeSet
 import dev.openwrtmanager.app.clients.Client
 import dev.openwrtmanager.app.clients.ClientActions
 import dev.openwrtmanager.app.clients.ClientLink
+import dev.openwrtmanager.app.clients.DataUsage
 import dev.openwrtmanager.app.clients.PauseLength
 import dev.openwrtmanager.app.clients.Reservations
 import dev.openwrtmanager.app.ui.kit.BannerCard
@@ -66,7 +67,7 @@ import dev.openwrtmanager.app.ui.theme.LocalExtraColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Confirm { RECONNECT, BLOCK, UNBLOCK, RESERVE, PAUSE, RESUME }
+private enum class Confirm { RECONNECT, BLOCK, UNBLOCK, RESERVE, PAUSE, RESUME, INSTALL_USAGE }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +75,7 @@ internal fun ClientSheet(
     client: Client,
     actions: ClientActions,
     offloading: Boolean,
+    usage: UsageState,
     thisPhone: Boolean,
     viewModel: ClientsViewModel,
     onDismiss: () -> Unit,
@@ -158,6 +160,31 @@ internal fun ClientSheet(
                 client.connectedSeconds?.let {
                     RowDivider()
                     DetailRow("Connected for", duration(it), mono = true)
+                }
+                if (usage.offered && !usage.needsTool) {
+                    RowDivider()
+                    val used = usage.byMac[client.mac]
+                    DetailRow(
+                        listOfNotNull("Data used", DataUsage.sinceText(usage.since)).joinToString(" "),
+                        if (used == null || used.total == 0L) {
+                            "None counted yet"
+                        } else {
+                            "${DataUsage.bytes(used.downloaded)} down · ${DataUsage.bytes(used.uploaded)} up"
+                        },
+                    )
+                }
+            }
+            if (usage.offered && usage.needsTool) {
+                SectionCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "See how much data each device uses. This needs the nlbwmon package on the router, which counts from the moment it is installed.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        OutlinedButton(onClick = { confirm = Confirm.INSTALL_USAGE }, enabled = !usage.busy) {
+                            Text(if (usage.busy) "Installing…" else "Install nlbwmon")
+                        }
+                    }
                 }
             }
 
@@ -259,6 +286,15 @@ internal fun ClientSheet(
         Confirm.PAUSE -> PauseDialog(name, thisPhone, onDismiss = { confirm = null }) { length ->
             confirm = null
             scope.launch { viewModel.pause(client, length)?.let(onReview) }
+        }
+        Confirm.INSTALL_USAGE -> Ask(
+            title = "Install nlbwmon?",
+            text = "The router downloads and installs OpenWrt's traffic counter and starts it. It needs the router's internet connection. You can remove it later under More, Packages.",
+            action = "Install",
+            onDismiss = { confirm = null },
+        ) {
+            confirm = null
+            viewModel.installUsageTool()
         }
         Confirm.RESUME -> Ask(
             title = "Resume $name?",

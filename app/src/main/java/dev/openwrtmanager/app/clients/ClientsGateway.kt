@@ -28,6 +28,12 @@ interface ClientsGateway {
     /** Installs the etherwake package. Only ever on the person's request; false when it failed. */
     suspend fun installWakeTool(): Boolean
 
+    /** Per-device data usage from nlbwmon. Reads only. */
+    suspend fun usage(): UsageReading
+
+    /** Installs nlbwmon. Only ever on the person's request; false when it failed. */
+    suspend fun installUsageTool(): Boolean
+
     /** The router's wall clock, which pause rules are written in; null when it could not be read. */
     suspend fun clock(): java.time.LocalDateTime?
 }
@@ -74,14 +80,23 @@ class SshClientsGateway(private val ssh: SshExecutor) : ClientsGateway {
         return if (ssh.exec(command).exitCode == 0) WakeResult.SENT else WakeResult.FAILED
     }
 
-    override suspend fun installWakeTool(): Boolean {
+    override suspend fun installWakeTool(): Boolean = installPackage(WakeOnLan.PACKAGE, WakeOnLan.CHECK_COMMAND)
+
+    override suspend fun usage(): UsageReading {
+        val result = ssh.exec(DataUsage.COMMAND)
+        return DataUsage.parse(result.exitCode, result.stdout)
+    }
+
+    override suspend fun installUsageTool(): Boolean = installPackage(DataUsage.PACKAGE, DataUsage.CHECK_COMMAND)
+
+    private suspend fun installPackage(name: String, check: String): Boolean {
         val tool = dev.openwrtmanager.app.admin.parseTool(ssh.exec(dev.openwrtmanager.app.admin.DETECT_TOOL_COMMAND).stdout) ?: return false
         val update = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.UPDATE, null) ?: return false
-        val install = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.INSTALL, WakeOnLan.PACKAGE) ?: return false
+        val install = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.INSTALL, name) ?: return false
         // The package lists may be missing after a reboot; fetch them first, then install.
         ssh.exec("$update >/dev/null 2>&1", timeoutMs = 180_000)
         ssh.exec("$install >/dev/null 2>&1", timeoutMs = 180_000)
-        return ssh.exec(WakeOnLan.CHECK_COMMAND).exitCode == 0
+        return ssh.exec(check).exitCode == 0
     }
 
     override suspend fun clock(): java.time.LocalDateTime? =
