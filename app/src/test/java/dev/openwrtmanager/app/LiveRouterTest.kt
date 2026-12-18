@@ -199,6 +199,31 @@ class LiveRouterTest {
         }
     }
 
+    /** Reads data usage where nlbwmon is installed, and says so where it is not. Reads only. */
+    @Test
+    fun data_usage_is_read_or_reported_missing() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val reading = dev.openwrtmanager.app.clients.SshClientsGateway(ssh).usage()
+                assertTrue("$host: $reading", reading !is dev.openwrtmanager.app.clients.UsageReading.Failed)
+                val text = when (reading) {
+                    is dev.openwrtmanager.app.clients.UsageReading.Ready ->
+                        "${reading.byMac.size} devices, ${dev.openwrtmanager.app.clients.DataUsage.sinceText(reading.since)}, " +
+                            "total ${dev.openwrtmanager.app.clients.DataUsage.bytes(reading.byMac.values.sumOf { it.total })}"
+                    else -> reading.toString()
+                }
+                println("LIVE usage on $host: $text")
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Scans from every running radio and prints the advice. Changes nothing, though Wi-Fi may pause for a moment. */
     @Test
     fun channel_advice_scans_from_each_radio() = runBlocking<Unit> {

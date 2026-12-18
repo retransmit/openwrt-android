@@ -59,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.openwrtmanager.app.clients.Client
 import dev.openwrtmanager.app.clients.ClientLink
+import dev.openwrtmanager.app.clients.DataUsage
+import dev.openwrtmanager.app.clients.Usage
 import dev.openwrtmanager.app.ui.apply.ApplySheet
 import dev.openwrtmanager.app.ui.apply.ApplyViewModel
 import dev.openwrtmanager.app.ui.kit.BannerCard
@@ -238,9 +240,10 @@ fun ClientsScreen(
                                 },
                             )
                         } else {
-                            ClientList("Wi-Fi · ${shownWifi.size}", shownWifi) { open = it }
-                            ClientList("Wired · ${shownWired.size}", shownWired) { open = it }
-                            ClientList("Blocked · ${shownBlocked.size}", shownBlocked) { open = it }
+                            val usage = state.usage.byMac
+                            ClientList("Wi-Fi · ${shownWifi.size}", shownWifi, usage) { open = it }
+                            ClientList("Wired · ${shownWired.size}", shownWired, usage) { open = it }
+                            ClientList("Blocked · ${shownBlocked.size}", shownBlocked, usage) { open = it }
                         }
                     }
                 }
@@ -262,6 +265,7 @@ fun ClientsScreen(
             client = current,
             actions = viewModel.actions(current),
             offloading = ready?.offloading == true,
+            usage = ready?.usage ?: UsageState(),
             thisPhone = viewModel.isThisPhone(current),
             viewModel = viewModel,
             onDismiss = { open = null },
@@ -278,18 +282,18 @@ fun ClientsScreen(
 }
 
 @Composable
-private fun ClientList(label: String, clients: List<Client>, onOpen: (Client) -> Unit) {
+private fun ClientList(label: String, clients: List<Client>, usage: Map<String, Usage>, onOpen: (Client) -> Unit) {
     if (clients.isEmpty()) return
     ListCard(label = label) {
         clients.forEachIndexed { index, client ->
             if (index > 0) RowDivider()
-            ClientRow(client, onClick = { onOpen(client) })
+            ClientRow(client, usage[client.mac], onClick = { onOpen(client) })
         }
     }
 }
 
 @Composable
-private fun ClientRow(client: Client, onClick: () -> Unit) {
+private fun ClientRow(client: Client, usage: Usage?, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val extra = LocalExtraColors.current
     val (icon, tint, container) = when {
@@ -314,7 +318,7 @@ private fun ClientRow(client: Client, onClick: () -> Unit) {
             client.ip,
             client.mac,
         ).joinToString(" · ")
-    }
+    } + usage?.takeIf { it.total > 0 }?.let { " · " + DataUsage.bytes(it.total) }.orEmpty()
 
     Row(
         modifier = Modifier
