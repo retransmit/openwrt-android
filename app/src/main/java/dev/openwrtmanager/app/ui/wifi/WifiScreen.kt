@@ -43,6 +43,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +66,11 @@ import dev.openwrtmanager.app.ui.kit.SectionCard
 import dev.openwrtmanager.app.ui.kit.StateNotice
 import dev.openwrtmanager.app.ui.kit.SwitchListRow
 import dev.openwrtmanager.app.ui.kit.TagChip
+import dev.openwrtmanager.app.wifi.ChannelAdvice
+import dev.openwrtmanager.app.wifi.ChannelAdvisor
+import dev.openwrtmanager.app.wifi.ChannelScan
 import dev.openwrtmanager.app.wifi.Radio
+import kotlinx.coroutines.launch
 import dev.openwrtmanager.app.wifi.WifiConfig
 import dev.openwrtmanager.app.wifi.WifiEdits
 import dev.openwrtmanager.app.wifi.WifiGroup
@@ -176,6 +181,7 @@ fun WifiScreen(
     editingRadio?.let { radio ->
         RadioEditSheet(
             radio = radio,
+            onScan = viewModel::scan,
             onDismiss = { editingRadio = null },
             onSave = { change ->
                 editingRadio = null
@@ -265,7 +271,10 @@ private fun widthsFor(radio: Radio): List<String> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RadioEditSheet(radio: Radio, onDismiss: () -> Unit, onSave: (ChangeSet) -> Unit) {
+private fun RadioEditSheet(radio: Radio, onScan: suspend (Radio) -> ChannelScan, onDismiss: () -> Unit, onSave: (ChangeSet) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var scanning by remember { mutableStateOf(false) }
+    var advice by remember { mutableStateOf<AdviceState?>(null) }
     var channel by remember { mutableStateOf(radio.channel) }
     var htmode by remember { mutableStateOf(radio.htmode) }
     var power by remember { mutableStateOf(radio.txpower) }
@@ -278,7 +287,8 @@ private fun RadioEditSheet(radio: Radio, onDismiss: () -> Unit, onSave: (ChangeS
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("${radio.band.label()} radio", style = MaterialTheme.typography.titleLarge)
@@ -286,6 +296,26 @@ private fun RadioEditSheet(radio: Radio, onDismiss: () -> Unit, onSave: (ChangeS
                 SwitchListRow(title = "Turned on", checked = enabled, onCheckedChange = { enabled = it })
             }
             Picker("Channel", channel, (channelsFor(radio.band) + radio.channel).distinct(), { if (it == "auto") "Automatic" else it }) { channel = it }
+            if (!radio.disabled && (radio.band == Band.GHZ_2_4 || radio.band == Band.GHZ_5)) {
+                ChannelAdviceCard(
+                    state = advice,
+                    scanning = scanning,
+                    picked = channel,
+                    onScan = {
+                        scanning = true
+                        scope.launch {
+                            advice = when (val scan = onScan(radio)) {
+                                is ChannelScan.Done -> ChannelAdvisor.advise(radio.band, radio.channel, htmode, scan.heard, scan.allowed)
+                                    ?.let { AdviceState.Ready(it) } ?: AdviceState.Unsupported
+                                ChannelScan.NotRunning -> AdviceState.NotRunning
+                                ChannelScan.Failed -> AdviceState.Failed
+                            }
+                            scanning = false
+                        }
+                    },
+                    onUse = { channel = it.toString() },
+                )
+            }
             val widths = (widthsFor(radio) + radio.htmode).filter { it.isNotEmpty() }.distinct()
             if (widths.isNotEmpty()) Picker("Channel width", htmode, widths, { it }) { htmode = it }
             Picker(
@@ -321,4 +351,71 @@ private fun Picker(label: String, value: String, options: List<String>, display:
             }
         }
     }
+}
+
+private sealed interface AdviceState {
+    data class Ready(val advice: ChannelAdvice) : AdviceState
+    data object Unsupported : AdviceState
+    data object NotRunning : AdviceState
+    data object Failed : AdviceState
+}
+
+@Composable
+private fun ChannelAdviceCard(state: AdviceState?, scanning: Boolean, picked: String, onScan: () -> Unit, onUse: (Int) -> Unit) {
+    SectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Channel advice", style = MaterialTheme.typography.titleSmall)
+            when (state) {
+                null -> Text(
+                    "The radio listens for nearby networks and suggests the quietest channel. Wi-Fi may pause for a moment.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AdviceState.Unsupported -> Text(
+                    "No advice for this radio's width. It covers 2.4 GHz, and 5 GHz at 20, 40 or 80 MHz outside radar channels.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                AdviceState.NotRunning -> Text("This radio has no running network to listen with.", style = MaterialTheme.typography.bodyMedium)
+                AdviceState.Failed -> Text("The scan did not work. Try again in a moment.", style = MaterialTheme.typography.bodyMedium)
+                is AdviceState.Ready -> AdviceResult(state.advice, picked, onUse)
+            }
+            if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedButton(onClick = onScan, enabled = !scanning) {
+                Text(if (state == null) "Find a quieter channel" else "Scan again")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdviceResult(advice: ChannelAdvice, picked: String, onUse: (Int) -> Unit) {
+    val suggestion = advice.suggestion
+    Text(
+        when {
+            suggestion == null -> "Your channel is already one of the quietest. ${heardText(advice.heard)}"
+            advice.options.none { it.current } -> "Channel ${suggestion.channel} is the quietest. ${heardText(advice.heard)}"
+            else -> "Channel ${suggestion.channel} is quieter than your current one. ${heardText(advice.heard)}"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    advice.options.forEach { option ->
+        val notes = listOfNotNull("now".takeIf { option.current }, "suggested".takeIf { option == suggestion })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Channel ${option.channel}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(
+                ChannelAdvisor.describe(option.load) + " · ${option.networks} nearby" + notes.joinToString("") { " · $it" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (suggestion != null && picked != suggestion.channel.toString()) {
+        Button(onClick = { onUse(suggestion.channel) }) { Text("Use channel ${suggestion.channel}") }
+    }
+}
+
+private fun heardText(count: Int): String = when (count) {
+    0 -> "No other networks were heard."
+    1 -> "1 network was heard."
+    else -> "$count networks were heard."
 }

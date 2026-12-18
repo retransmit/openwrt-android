@@ -29,6 +29,15 @@ class WifiViewModel @Inject constructor(
     private val _ui = MutableStateFlow<WifiUi>(WifiUi.Loading)
     val ui: StateFlow<WifiUi> = _ui.asStateFlow()
 
+    /** Scans from [radio] for channel advice. Never throws. */
+    suspend fun scan(radio: dev.openwrtmanager.app.wifi.Radio): dev.openwrtmanager.app.wifi.ChannelScan = try {
+        gateways.current()?.scan(radio.name) ?: dev.openwrtmanager.app.wifi.ChannelScan.Failed
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        dev.openwrtmanager.app.wifi.ChannelScan.Failed
+    }
+
     fun load() {
         viewModelScope.launch {
             val gateway = gateways.current()

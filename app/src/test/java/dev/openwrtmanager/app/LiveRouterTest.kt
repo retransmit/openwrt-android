@@ -199,6 +199,34 @@ class LiveRouterTest {
         }
     }
 
+    /** Scans from every running radio and prints the advice. Changes nothing, though Wi-Fi may pause for a moment. */
+    @Test
+    fun channel_advice_scans_from_each_radio() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val gateway = dev.openwrtmanager.app.wifi.SshWifiGateway(ssh)
+                for (radio in gateway.wifi().radios.filter { !it.disabled }) {
+                    val scan = gateway.scan(radio.name)
+                    assertTrue("$host ${radio.name}: $scan", scan is dev.openwrtmanager.app.wifi.ChannelScan.Done)
+                    scan as dev.openwrtmanager.app.wifi.ChannelScan.Done
+                    assertTrue("$host ${radio.name} lists its channels", scan.allowed.isNotEmpty())
+                    val advice = dev.openwrtmanager.app.wifi.ChannelAdvisor.advise(radio.band, radio.channel, radio.htmode, scan.heard, scan.allowed)
+                    val options = advice?.options?.joinToString { o ->
+                        "${o.channel}=${dev.openwrtmanager.app.wifi.ChannelAdvisor.describe(o.load)}(${o.networks})" + if (o.current) "*" else ""
+                    }
+                    println("LIVE channels on $host ${radio.name} (${radio.band}, ch ${radio.channel} ${radio.htmode}): heard ${scan.heard.size}, $options, suggest ${advice?.suggestion?.channel}")
+                }
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Phase 2 reads: config snapshots, the Wi-Fi model, and what the guest wizard would do. Nothing is staged. */
     /** Downloads a backup and uploads it back for checking, then discards it. Never restores. */
     @Test
