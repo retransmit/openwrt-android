@@ -36,20 +36,22 @@ sealed interface ChannelScan {
 /** The scan and the allowed channels, from the first running interface of [radio]; exit 3 when there is none. */
 fun channelScanCommand(radio: String): String? {
     if (!Regex("[A-Za-z0-9_]+").matches(radio)) return null
-    return "d=\$(ubus call network.wireless status | jsonfilter -e '@.$radio.interfaces[0].ifname'); " +
+    return "d=\$(ubus call network.wireless status | jsonfilter -e '@.$radio.interfaces[*].ifname' | head -n 1); " +
         "case \"\$d\" in ''|*[!A-Za-z0-9_.-]*) exit 3 ;; esac; " +
-        "echo '@@owm scan'; ubus call iwinfo scan \"{\\\"device\\\":\\\"\$d\\\"}\"; " +
+        "echo '@@owm scan'; ubus call iwinfo scan \"{\\\"device\\\":\\\"\$d\\\"}\" || exit 4; " +
         "echo '@@owm freq'; ubus call iwinfo freqlist \"{\\\"device\\\":\\\"\$d\\\"}\""
 }
 
 /** Splits [channelScanCommand]'s output. */
 fun parseChannelScan(output: String): ChannelScan {
-    val scan = output.substringAfter("@@owm scan\n", "").substringBefore("@@owm freq")
-    val freq = output.substringAfter("@@owm freq\n", "")
-    if (scan.isBlank() || freq.isBlank()) return ChannelScan.Failed
+    // The markers sit on lines of their own; a network named "@@owm freq" sits inside a JSON string.
+    val body = "\n" + output
+    val scan = body.substringAfter("\n@@owm scan\n", "").substringBefore("\n@@owm freq\n")
+    val freq = body.substringAfter("\n@@owm freq\n", "")
+    val heard = ChannelAdvisor.parseScan(scan) ?: return ChannelScan.Failed
     val allowed = ChannelAdvisor.parseFreqlist(freq)
     if (allowed.isEmpty()) return ChannelScan.Failed
-    return ChannelScan.Done(ChannelAdvisor.parseScan(scan), allowed)
+    return ChannelScan.Done(heard, allowed)
 }
 
 fun interface WifiGatewayProvider {

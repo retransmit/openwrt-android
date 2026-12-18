@@ -4,11 +4,10 @@ import dev.openwrtmanager.app.domain.Band
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
 /** A network the router heard, and the stretch of spectrum it occupies. */
@@ -63,35 +62,46 @@ object ChannelAdvisor {
         80 to listOf(listOf(36, 40, 44, 48), listOf(149, 153, 157, 161)),
     )
 
-    fun parseScan(text: String): List<HeardNetwork> = results(text).mapNotNull { element ->
-        val net = element as? JsonObject ?: return@mapNotNull null
-        val channel = net.int("channel") ?: return@mapNotNull null
-        val signal = net.int("signal") ?: return@mapNotNull null
-        val mhz = net.int("mhz") ?: mhzOf(channel) ?: return@mapNotNull null
-        val ssid = net["ssid"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val (low, high) = span(net, channel, mhz)
-        HeardNetwork(ssid, channel, signal, low, high)
+    /** The networks heard, or null when [text] is not a scan answer at all, so a failed scan never reads as a quiet one. */
+    fun parseScan(text: String): List<HeardNetwork>? = results(text)?.mapNotNull { element ->
+        safely {
+            val net = element as? JsonObject ?: return@safely null
+            val channel = net.int("channel") ?: return@safely null
+            val signal = net.int("signal") ?: return@safely null
+            val mhz = net.int("mhz") ?: mhzOf(channel) ?: return@safely null
+            val ssid = (net["ssid"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val (low, high) = span(net, mhz)
+            HeardNetwork(ssid, channel, signal, low, high)
+        }
     }
 
-    fun parseFreqlist(text: String): List<AllowedChannel> = results(text).mapNotNull { element ->
-        val freq = element as? JsonObject ?: return@mapNotNull null
-        val channel = freq.int("channel") ?: return@mapNotNull null
-        val mhz = freq.int("mhz") ?: return@mapNotNull null
-        val restricted = freq["restricted"]?.jsonPrimitive?.booleanOrNull ?: false
-        val flags = (freq["flags"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }.toSet()
-        AllowedChannel(channel, mhz, restricted, flags)
+    fun parseFreqlist(text: String): List<AllowedChannel> = results(text).orEmpty().mapNotNull { element ->
+        safely {
+            val freq = element as? JsonObject ?: return@safely null
+            val channel = freq.int("channel") ?: return@safely null
+            val mhz = freq.int("mhz") ?: return@safely null
+            val restricted = (freq["restricted"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val flags = (freq["flags"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+            AllowedChannel(channel, mhz, restricted, flags)
+        }
     }
 
     /**
      * The advice for a radio on [band] currently set to [currentChannel] with [htmode], or null when
-     * there is nothing to weigh: a 6 GHz or 160 MHz radio, or no allowed channel.
+     * there is nothing to weigh: a 6 GHz, 160 MHz or 80+80 MHz radio, or no allowed channel.
+     * 2.4 GHz is weighed on the primary 20 MHz even at 40 MHz, since the radio picks its own second half.
      */
     fun advise(band: Band, currentChannel: String, htmode: String, heard: List<HeardNetwork>, allowed: List<AllowedChannel>): ChannelAdvice? {
-        val usable = allowed.filter { !it.restricted }.associateBy { it.channel }
+        // A radio covering more than one band lists them all; channel numbers repeat across bands.
+        val range = when (band) {
+            Band.GHZ_2_4 -> 2400..2500
+            Band.GHZ_5 -> 5150..5900
+            else -> return null
+        }
+        val usable = allowed.filter { !it.restricted && it.mhz in range }.associateBy { it.channel }
         val blocks = when (band) {
             Band.GHZ_2_4 -> GHZ24.map { listOf(it) }
-            Band.GHZ_5 -> BLOCKS_5[widthOf(htmode)] ?: return null
-            else -> return null
+            else -> BLOCKS_5[widthOf(htmode) ?: return null] ?: return null
         }.filter { block -> block.all { it in usable } }
         if (blocks.isEmpty()) return null
         val current = currentChannel.toIntOrNull()
@@ -113,7 +123,8 @@ object ChannelAdvisor {
         val best = options.minBy { it.load }
         val now = options.firstOrNull { it.current }
         val suggestion = when {
-            now == null -> best
+            // An automatic channel is only worth pinning when the channels actually differ.
+            now == null -> best.takeIf { options.any { it.load - best.load >= MARGIN } }
             best.channel == now.channel -> null
             now.load - best.load < MARGIN -> null
             else -> best
@@ -128,27 +139,43 @@ object ChannelAdvisor {
         else -> "Crowded"
     }
 
-    internal fun widthOf(htmode: String): Int = htmode.dropWhile { !it.isDigit() }.toIntOrNull() ?: 20
+    /** The width in MHz of an htmode such as HE80 or HT40+; null for 80+80, which advice does not weigh. */
+    internal fun widthOf(htmode: String): Int? {
+        if ("80+80" in htmode) return null
+        return htmode.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull() ?: 20
+    }
 
     private fun weight(signal: Int): Double = ((signal - FAINT_DBM).toDouble() / (FULL_DBM - FAINT_DBM)).coerceIn(0.0, 1.0)
 
     private fun overlap(aLow: Int, aHigh: Int, bLow: Int, bHigh: Int): Int = (minOf(aHigh, bHigh) - maxOf(aLow, bLow)).coerceAtLeast(0)
 
-    private fun span(net: JsonObject, channel: Int, mhz: Int): Pair<Int, Int> {
+    private fun span(net: JsonObject, mhz: Int): Pair<Int, Int> {
         val vht = net["vht_operation"] as? JsonObject
         val vhtWidth = vht?.int("channel_width") ?: 0
-        val center = vht?.int("center_freq_1") ?: 0
-        if (vhtWidth >= 80 && center > 0) {
-            val centerMhz = mhzOf(center) ?: mhz
-            return centerMhz - vhtWidth / 2 to centerMhz + vhtWidth / 2
+        val center1 = vht?.int("center_freq_1") ?: 0
+        val center2 = vht?.int("center_freq_2") ?: 0
+        if (vhtWidth >= 80 && center1 > 0) {
+            val half = when {
+                // 160 MHz: either said outright, or as 80 with the second centre 8 channels from the first.
+                vhtWidth == 160 -> 80
+                vhtWidth == 80 && center2 > 0 && kotlin.math.abs(center2 - center1) == 8 -> return around(center2, 80, mhz)
+                // 80+80 (reported as 8080): weigh the primary 80 MHz segment only.
+                else -> 40
+            }
+            return around(center1, half, mhz)
         }
         val ht = net["ht_operation"] as? JsonObject
         val wide = (ht?.int("channel_width") ?: 20) != 20
-        return when (ht?.get("secondary_channel_offset")?.jsonPrimitive?.contentOrNull.takeIf { wide }) {
+        return when ((ht?.get("secondary_channel_offset") as? JsonPrimitive)?.contentOrNull.takeIf { wide }) {
             "above" -> mhz - 10 to mhz + 30
             "below" -> mhz - 30 to mhz + 10
             else -> mhz - 10 to mhz + 10
         }
+    }
+
+    private fun around(centerChannel: Int, half: Int, fallback: Int): Pair<Int, Int> {
+        val center = mhzOf(centerChannel) ?: fallback
+        return center - half to center + half
     }
 
     /** The centre frequency of a channel number, 2.4 or 5 GHz. */
@@ -159,11 +186,18 @@ object ChannelAdvisor {
         else -> null
     }
 
-    private fun results(text: String): List<kotlinx.serialization.json.JsonElement> = try {
-        json.parseToJsonElement(text).jsonObject["results"]?.jsonArray.orEmpty()
-    } catch (e: Exception) {
-        emptyList()
+    /** The `results` array, or null when [text] is not an answer that has one. */
+    private fun results(text: String): List<kotlinx.serialization.json.JsonElement>? = safely {
+        (json.parseToJsonElement(text).jsonObject["results"] as? JsonArray)?.toList()
     }
 
-    private fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.intOrNull
+    private inline fun <T> safely(block: () -> T?): T? = try {
+        block()
+    } catch (e: IllegalArgumentException) {
+        null
+    } catch (e: kotlinx.serialization.SerializationException) {
+        null
+    }
+
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
 }

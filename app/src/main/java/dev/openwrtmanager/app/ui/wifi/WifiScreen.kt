@@ -43,7 +43,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +69,6 @@ import dev.openwrtmanager.app.wifi.ChannelAdvice
 import dev.openwrtmanager.app.wifi.ChannelAdvisor
 import dev.openwrtmanager.app.wifi.ChannelScan
 import dev.openwrtmanager.app.wifi.Radio
-import kotlinx.coroutines.launch
 import dev.openwrtmanager.app.wifi.WifiConfig
 import dev.openwrtmanager.app.wifi.WifiEdits
 import dev.openwrtmanager.app.wifi.WifiGroup
@@ -271,10 +269,9 @@ private fun widthsFor(radio: Radio): List<String> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RadioEditSheet(radio: Radio, onScan: suspend (Radio) -> ChannelScan, onDismiss: () -> Unit, onSave: (ChangeSet) -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun RadioEditSheet(radio: Radio, onScan: (Radio, (ChannelScan) -> Unit) -> Unit, onDismiss: () -> Unit, onSave: (ChangeSet) -> Unit) {
     var scanning by remember { mutableStateOf(false) }
-    var advice by remember { mutableStateOf<AdviceState?>(null) }
+    var scan by remember { mutableStateOf<ChannelScan?>(null) }
     var channel by remember { mutableStateOf(radio.channel) }
     var htmode by remember { mutableStateOf(radio.htmode) }
     var power by remember { mutableStateOf(radio.txpower) }
@@ -297,19 +294,22 @@ private fun RadioEditSheet(radio: Radio, onScan: suspend (Radio) -> ChannelScan,
             }
             Picker("Channel", channel, (channelsFor(radio.band) + radio.channel).distinct(), { if (it == "auto") "Automatic" else it }) { channel = it }
             if (!radio.disabled && (radio.band == Band.GHZ_2_4 || radio.band == Band.GHZ_5)) {
+                // Worked out from the raw scan each time, so it follows the width picker.
+                val advice = when (val done = scan) {
+                    null -> null
+                    is ChannelScan.Done -> ChannelAdvisor.advise(radio.band, radio.channel, htmode, done.heard, done.allowed)
+                        ?.let { AdviceState.Ready(it) } ?: AdviceState.Unsupported
+                    ChannelScan.NotRunning -> AdviceState.NotRunning
+                    ChannelScan.Failed -> AdviceState.Failed
+                }
                 ChannelAdviceCard(
                     state = advice,
                     scanning = scanning,
                     picked = channel,
                     onScan = {
                         scanning = true
-                        scope.launch {
-                            advice = when (val scan = onScan(radio)) {
-                                is ChannelScan.Done -> ChannelAdvisor.advise(radio.band, radio.channel, htmode, scan.heard, scan.allowed)
-                                    ?.let { AdviceState.Ready(it) } ?: AdviceState.Unsupported
-                                ChannelScan.NotRunning -> AdviceState.NotRunning
-                                ChannelScan.Failed -> AdviceState.Failed
-                            }
+                        onScan(radio) { result ->
+                            scan = result
                             scanning = false
                         }
                     },
@@ -372,7 +372,7 @@ private fun ChannelAdviceCard(state: AdviceState?, scanning: Boolean, picked: St
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AdviceState.Unsupported -> Text(
-                    "No advice for this radio's width. It covers 2.4 GHz, and 5 GHz at 20, 40 or 80 MHz outside radar channels.",
+                    "No advice for this band and width. It covers 2.4 GHz, and 5 GHz at 20, 40 or 80 MHz on channels this router may use outside radar channels.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 AdviceState.NotRunning -> Text("This radio has no running network to listen with.", style = MaterialTheme.typography.bodyMedium)
