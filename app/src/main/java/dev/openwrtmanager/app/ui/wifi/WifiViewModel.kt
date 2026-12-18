@@ -29,6 +29,24 @@ class WifiViewModel @Inject constructor(
     private val _ui = MutableStateFlow<WifiUi>(WifiUi.Loading)
     val ui: StateFlow<WifiUi> = _ui.asStateFlow()
 
+    /**
+     * Scans from [radio] for channel advice and hands the result to [onDone]. Runs in this view model's
+     * scope, not the sheet's: cancelling a running command closes the SSH connection, so closing the
+     * sheet mid-scan must not cancel it.
+     */
+    fun scan(radio: dev.openwrtmanager.app.wifi.Radio, onDone: (dev.openwrtmanager.app.wifi.ChannelScan) -> Unit) {
+        viewModelScope.launch {
+            val result = try {
+                gateways.current()?.scan(radio.name) ?: dev.openwrtmanager.app.wifi.ChannelScan.Failed
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dev.openwrtmanager.app.wifi.ChannelScan.Failed
+            }
+            onDone(result)
+        }
+    }
+
     fun load() {
         viewModelScope.launch {
             val gateway = gateways.current()
