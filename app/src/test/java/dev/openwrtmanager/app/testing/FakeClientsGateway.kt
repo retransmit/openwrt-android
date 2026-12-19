@@ -90,6 +90,21 @@ class FakeClientsGateway(
     var clock: java.time.LocalDateTime? = java.time.LocalDateTime.of(2026, 12, 17, 21, 10, 0)
     var clockReads = 0
 
+    var internet: dev.openwrtmanager.app.router.InternetLink? = null
+    var internetFailure: Exception? = null
+    var internetCheck: dev.openwrtmanager.app.router.InternetCheck? = null
+    val internetTests = mutableListOf<Pair<String?, Boolean>>()
+
+    override suspend fun internet(): dev.openwrtmanager.app.router.InternetLink? {
+        internetFailure?.let { throw it }
+        return internet
+    }
+
+    override suspend fun testInternet(gateway: String?, throughLan: Boolean): dev.openwrtmanager.app.router.InternetCheck {
+        internetTests += gateway to throughLan
+        return internetCheck ?: throw IllegalStateException("no check set")
+    }
+
     override suspend fun clock(): java.time.LocalDateTime? {
         clockReads++
         return clock

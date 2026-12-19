@@ -122,6 +122,17 @@ class RouterClient(private val ssh: SshExecutor) {
         return dump.uplinkDevice(clientNetworks)
     }
 
+    /** How this device reaches the internet; null when it has no way out at all. Reads only. */
+    suspend fun internetLink(): InternetLink? {
+        val dump = ubus("ubus call network.interface dump", InterfaceDumpDto.serializer())
+        val clientNetworks = try {
+            radios().clientNetworks()
+        } catch (_: RouterError) {
+            emptySet()
+        }
+        return dump.internetLink(clientNetworks)
+    }
+
     /** Interface name to the device it currently runs on (for example wan to pppoe-wan). Interfaces that are down are left out. */
     suspend fun l3Devices(): Map<String, String> =
         ubus("ubus call network.interface dump", InterfaceDumpDto.serializer()).interfaces

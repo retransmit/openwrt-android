@@ -86,4 +86,47 @@ class NetworkExtrasViewModelTest {
         gateway.failure = IllegalStateException("boom")
         assertEquals(ExtrasUi.Failed, viewModel().ui.value)
     }
+
+    private val link = dev.openwrtmanager.app.router.InternetLink(
+        iface = "wan", proto = "dhcp", up = true, device = "wan", ipv4 = "192.168.0.178/24", gateway = "192.168.0.1",
+        dns = listOf("192.168.0.1"), ipv6 = null, uptimeSeconds = 7100, throughLan = false,
+    )
+
+    @Test
+    fun internet_link_is_read_with_the_tab() {
+        gateway.internet = link
+        val state = ready(viewModel())
+        assertEquals(link, state.internet)
+        assertTrue(state.internetRead)
+        assertEquals(InternetTestState.Idle, state.test)
+    }
+
+    @Test
+    fun a_failed_internet_read_keeps_the_rest_of_the_tab() {
+        gateway.internetFailure = IllegalStateException("boom")
+        val state = ready(viewModel())
+        assertEquals(2, state.interfaces.size)
+        assertNull(state.internet)
+        assertEquals(false, state.internetRead)
+    }
+
+    @Test
+    fun the_test_runs_against_the_links_gateway() {
+        gateway.internet = link
+        val dummy = dev.openwrtmanager.app.admin.DiagResult(dev.openwrtmanager.app.admin.DiagTool.PING, "1.1.1.1", true, "ok", "")
+        gateway.internetCheck = dev.openwrtmanager.app.router.InternetTest.verdict(dummy, dummy, dummy.copy(tool = dev.openwrtmanager.app.admin.DiagTool.LOOKUP), false)
+        val vm = viewModel()
+        vm.testInternet()
+        assertEquals(listOf<Pair<String?, Boolean>>("192.168.0.1" to false), gateway.internetTests)
+        val done = ready(vm).test as InternetTestState.Done
+        assertTrue(done.check.ok)
+    }
+
+    @Test
+    fun a_test_that_throws_says_it_could_not_run() {
+        gateway.internet = link
+        val vm = viewModel()
+        vm.testInternet()
+        assertEquals(InternetTestState.Failed, ready(vm).test)
+    }
 }

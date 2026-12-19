@@ -224,6 +224,34 @@ class LiveRouterTest {
         }
     }
 
+    /** Reads how each device reaches the internet and runs the connection test. Reads only. */
+    @Test
+    fun internet_link_is_read_and_tested() = runBlocking<Unit> {
+        val hosts = System.getenv("OWM_LIVE_HOSTS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val keyPath = System.getenv("OWM_LIVE_KEY").orEmpty()
+        assumeTrue("live router test not configured", hosts.isNotEmpty() && keyPath.isNotEmpty())
+        val key = File(keyPath).readText()
+        for (host in hosts) {
+            val ssh = SshjExecutor(SshTarget(host, 22, "root", AuthType.KEY, key, SshjExecutor.probeFingerprint(host, 22)))
+            try {
+                val gateway = dev.openwrtmanager.app.clients.SshClientsGateway(ssh)
+                val link = gateway.internet()
+                assertNotNull("$host has a way out", link)
+                link!!
+                println(
+                    "LIVE internet on $host: ${link.iface} ${dev.openwrtmanager.app.router.protoLabel(link.proto)} up=${link.up} " +
+                        "lan=${link.throughLan} device=${link.device} gateway=${link.gateway} dns=${link.dns} ipv6=${link.ipv6 != null}",
+                )
+                val started = System.currentTimeMillis()
+                val check = gateway.testInternet(link.gateway, link.throughLan)
+                println("LIVE test on $host (${System.currentTimeMillis() - started} ms): ${check.verdict}")
+                listOfNotNull(check.gateway, check.internet, check.names).forEach { println("LIVE   ${it.tool} ${it.target}: ${it.summary}") }
+            } finally {
+                ssh.close()
+            }
+        }
+    }
+
     /** Scans from every running radio and prints the advice. Changes nothing, though Wi-Fi may pause for a moment. */
     @Test
     fun channel_advice_scans_from_each_radio() = runBlocking<Unit> {

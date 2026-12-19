@@ -13,6 +13,8 @@ import dev.openwrtmanager.app.clients.PoolProblem
 import dev.openwrtmanager.app.clients.Reservation
 import dev.openwrtmanager.app.clients.Reservations
 import dev.openwrtmanager.app.router.InterfaceStatus
+import dev.openwrtmanager.app.router.InternetCheck
+import dev.openwrtmanager.app.router.InternetLink
 import dev.openwrtmanager.app.ui.clients.ClientsViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,14 @@ import javax.inject.Inject
 
 data class InterfaceRow(val status: InterfaceStatus, val pool: Pool?)
 
+/** The connection test on the Internet card. */
+sealed interface InternetTestState {
+    data object Idle : InternetTestState
+    data object Running : InternetTestState
+    data object Failed : InternetTestState
+    data class Done(val check: InternetCheck) : InternetTestState
+}
+
 sealed interface ExtrasUi {
     data object Loading : ExtrasUi
     data object Offline : ExtrasUi
@@ -33,6 +43,10 @@ sealed interface ExtrasUi {
         val interfaces: List<InterfaceRow>,
         val reservations: List<Reservation>,
         val message: String? = null,
+        /** Null when there is no way out, or when it could not be read ([internetRead] false). */
+        val internet: InternetLink? = null,
+        val internetRead: Boolean = true,
+        val test: InternetTestState = InternetTestState.Idle,
     ) : ExtrasUi
 }
 
@@ -56,11 +70,23 @@ class NetworkExtrasViewModel @Inject constructor(
             try {
                 val deviceConfig = gateway.config()
                 val interfaces = gateway.interfaces()
+                // The card is extra: a failed read must not hide the rest of the tab.
+                val internet = try {
+                    Result.success(gateway.internet())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
                 config = deviceConfig
                 val pools = DhcpPools.pools(deviceConfig.dhcp, deviceConfig.network).associateBy { it.iface }
+                val previous = _ui.value as? ExtrasUi.Ready
                 _ui.value = ExtrasUi.Ready(
                     interfaces = interfaces.map { InterfaceRow(it, pools[it.name]) },
                     reservations = Reservations.list(deviceConfig.dhcp),
+                    internet = internet.getOrNull(),
+                    internetRead = internet.isSuccess,
+                    test = previous?.test ?: InternetTestState.Idle,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -69,6 +95,26 @@ class NetworkExtrasViewModel @Inject constructor(
             }
         }
     }
+
+    /** Runs the connection test from the router. Reads only; takes a few seconds. */
+    fun testInternet() {
+        val link = (_ui.value as? ExtrasUi.Ready)?.internet ?: return
+        if ((_ui.value as? ExtrasUi.Ready)?.test == InternetTestState.Running) return
+        val gateway = gateways.current() ?: return
+        setTest(InternetTestState.Running)
+        viewModelScope.launch {
+            val next = try {
+                InternetTestState.Done(gateway.testInternet(link.gateway, link.throughLan))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                InternetTestState.Failed
+            }
+            setTest(next)
+        }
+    }
+
+    private fun setTest(state: InternetTestState) = _ui.update { if (it is ExtrasUi.Ready) it.copy(test = state) else it }
 
     fun clearMessage() = _ui.update { if (it is ExtrasUi.Ready) it.copy(message = null) else it }
 

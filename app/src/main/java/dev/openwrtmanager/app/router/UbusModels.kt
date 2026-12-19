@@ -47,10 +47,12 @@ internal data class InterfaceDto(
     @SerialName("l3_device") val l3Device: String? = null,
     val route: List<RouteDto> = emptyList(),
     @SerialName("ipv4-address") val ipv4: List<AddressDto> = emptyList(),
+    @SerialName("ipv6-address") val ipv6: List<AddressDto> = emptyList(),
+    @SerialName("dns-server") val dnsServer: List<String> = emptyList(),
 )
 
 @Serializable
-internal data class RouteDto(val target: String = "", val mask: Int = -1)
+internal data class RouteDto(val target: String = "", val mask: Int = -1, val nexthop: String = "")
 
 @Serializable
 internal data class DeviceStatusDto(val statistics: StatisticsDto = StatisticsDto())
