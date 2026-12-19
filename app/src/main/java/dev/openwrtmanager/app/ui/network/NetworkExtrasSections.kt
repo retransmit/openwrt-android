@@ -21,6 +21,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -316,5 +318,102 @@ internal fun ExtrasDialogsHost(dialogs: ExtrasDialogs, viewModel: NetworkExtrasV
             confirmButton = { TextButton(onClick = viewModel::clearMessage) { Text("OK") } },
             text = { Text(message) },
         )
+    }
+}
+
+/** How the router reaches the internet, with a read-only connection test. */
+@Composable
+internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit) {
+    val link = state.internet
+    SectionCard(label = "Internet") {
+        when {
+            !state.internetRead -> Text(
+                "Could not read how this device reaches the internet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            link == null -> Text(
+                "This device has no way out to the internet: no interface has a default route.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconBadge(if (link.throughLan) Icons.Outlined.Lan else Icons.Outlined.Public)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            if (link.throughLan) "Through your main router" else "Through ${link.iface}",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            internetSubtitle(link),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TagChip(if (link.up) "Up" else "Down", tone = if (link.up) ChipTone.OK else ChipTone.ERROR)
+                }
+                val details = listOfNotNull(
+                    link.ipv4?.let { "Address  $it" },
+                    link.gateway?.let { "Gateway  $it" },
+                    link.dns.takeIf { it.isNotEmpty() }?.let { "DNS      ${it.joinToString(", ")}" },
+                    link.ipv6?.let { "IPv6     $it" },
+                    link.uptimeSeconds?.let { "Up for   ${duration(it)}" },
+                )
+                if (details.isNotEmpty()) {
+                    MonoText(details.joinToString("\n"), color = MaterialTheme.colorScheme.onSurfaceVariant, size = 12.sp, maxLines = 6)
+                }
+                InternetTestResult(state.test)
+                OutlinedButton(onClick = onTest, enabled = state.test != InternetTestState.Running) {
+                    Text(if (state.test is InternetTestState.Done) "Test again" else "Test connection")
+                }
+            }
+        }
+    }
+}
+
+private fun internetSubtitle(link: dev.openwrtmanager.app.router.InternetLink): String {
+    val how = dev.openwrtmanager.app.router.protoLabel(link.proto)
+    return listOfNotNull(how, link.iface.takeIf { link.throughLan }, link.device?.takeIf { it != link.iface }).joinToString(" · ")
+}
+
+@Composable
+private fun InternetTestResult(test: InternetTestState) {
+    when (test) {
+        InternetTestState.Idle -> Text(
+            "The test pings the gateway and 1.1.1.1 and looks up a name, all from the router. It changes nothing.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        InternetTestState.Running -> {
+            Text("Testing from the router. This takes a few seconds.", style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        InternetTestState.Failed -> Text(
+            "The test could not run. Try again in a moment.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        is InternetTestState.Done -> {
+            val check = test.check
+            Text(
+                check.verdict,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (check.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+            )
+            listOfNotNull(
+                check.gateway?.let { "Gateway ${it.target}" to it },
+                "Internet ${check.internet.target}" to check.internet,
+                "Lookup ${check.names.target}" to check.names,
+            ).forEach { (label, result) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TagChip(if (result.ok) "OK" else "Failed", tone = if (result.ok) ChipTone.OK else ChipTone.ERROR)
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                        Text(result.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
     }
 }

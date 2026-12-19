@@ -179,7 +179,10 @@ fun VlanScreen(
                                 actionLabel = "Try again",
                                 onAction = extras::load,
                             )
-                            is ExtrasUi.Ready -> InterfacesSection(e, onEditPool = { dialogs.pool = it })
+                            is ExtrasUi.Ready -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                InternetCard(e, onTest = extras::testInternet)
+                                InterfacesSection(e, onEditPool = { dialogs.pool = it })
+                            }
                         }
 
                         NetworkSection.VLANS -> when (val state = ui) {
