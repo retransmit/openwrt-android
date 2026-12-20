@@ -1,7 +1,6 @@
 package dev.openwrtmanager.app.ui.home
 
 import android.content.res.Configuration
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,10 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -57,8 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,8 +77,6 @@ import dev.openwrtmanager.app.ui.common.formatRate
 import dev.openwrtmanager.app.ui.common.formatUptime
 import dev.openwrtmanager.app.ui.common.memoryUsedPercent
 import dev.openwrtmanager.app.ui.kit.IconBadge
-import dev.openwrtmanager.app.ui.kit.Label
-import dev.openwrtmanager.app.ui.kit.LiveMarker
 import dev.openwrtmanager.app.ui.kit.MonoText
 import dev.openwrtmanager.app.ui.kit.Readout
 import dev.openwrtmanager.app.ui.kit.SectionCard
@@ -229,53 +226,60 @@ private fun StatusLine(status: HomeStatus, responseMs: Long?) {
 
 private fun rateParts(bps: Long): Pair<String, String> = formatRate(bps).let { it.substringBefore(' ') to it.substringAfter(' ') }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpeedCard(rate: Rate?, history: List<Rate>) {
     val peak = history.maxOfOrNull { maxOf(it.downBps, it.upBps) } ?: 0L
-    SectionCard(
-        label = "Internet",
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (history.size >= 2 && peak > 0L) {
-                    MonoText("peak ${formatRate(peak)}", color = MaterialTheme.colorScheme.onSurfaceVariant, size = 10.sp)
-                }
-                LiveMarker()
-            }
-        },
-        glow = true,
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SpeedFigure(Icons.Default.ArrowDownward, "Download", rate?.downBps, MaterialTheme.colorScheme.primary)
-            SpeedFigure(Icons.Default.ArrowUpward, "Upload", rate?.upBps, MaterialTheme.colorScheme.tertiary)
+    val scheme = MaterialTheme.colorScheme
+    SectionCard(label = "Internet", trailing = { LiveChip() }, glow = true) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            SpeedValue("↓", "Download", rate?.downBps, scheme.primary, 32.sp)
+            SpeedValue("↑", "Upload", rate?.upBps, scheme.tertiary, 22.sp)
         }
-        RateGraph(history, slots = GRAPH_SLOTS, sampleMs = GRAPH_SAMPLE_MS, modifier = Modifier.fillMaxWidth().height(128.dp))
+        // The graph sits in its own inset panel, with the time span and scale written underneath.
+        Surface(shape = RoundedCornerShape(22.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RateGraph(history, slots = GRAPH_SLOTS, sampleMs = GRAPH_SAMPLE_MS, modifier = Modifier.fillMaxWidth().height(112.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val muted = scheme.onSurfaceVariant
+                    MonoText("${GRAPH_SLOTS * GRAPH_SAMPLE_MS / 60_000} min", color = muted, size = 10.sp)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val scale = axisLabel(niceScaleTop(peak))
+                        val text = if (history.size >= 2 && peak > 0L) "$scale scale · peak ${formatRate(peak)}" else "$scale scale"
+                        MonoText(text, color = muted, size = 10.sp)
+                    }
+                    MonoText("now", color = muted, size = 10.sp)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SpeedFigure(icon: ImageVector, label: String, bps: Long?, tint: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(tint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
-        }
-        Column {
-            Label(label)
-            if (bps == null) {
-                Text("measuring...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                val (value, unit) = rateParts(bps)
-                Readout(value, unit = unit, color = tint, size = 22.sp)
-            }
+private fun LiveChip() {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+        Text(
+            "● Live",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun SpeedValue(arrow: String, label: String, bps: Long?, tint: Color, size: androidx.compose.ui.unit.TextUnit) {
+    val spoken = if (bps == null) "$label measuring" else "$label ${formatRate(bps)}"
+    Row(
+        Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(arrow, color = tint, fontSize = size * 0.55f, modifier = Modifier.padding(bottom = 4.dp))
+        if (bps == null) {
+            Text("measuring...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val (value, unit) = rateParts(bps)
+            Readout(value, unit = unit, color = MaterialTheme.colorScheme.onSurface, size = size)
         }
     }
 }

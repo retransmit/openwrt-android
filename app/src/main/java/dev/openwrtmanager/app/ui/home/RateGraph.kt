@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,9 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +49,7 @@ import dev.openwrtmanager.app.ui.kit.MonoText
 import kotlin.math.roundToInt
 
 /**
- * Rolling graph where download and upload both rise from one baseline on one tidy, labelled scale
+ * Rolling graph, drawn inside the speed card's inset panel, where download and upload both rise from one baseline on one tidy, labelled scale
  * that eases between steps. Download is a filled area; upload is drawn on top of it with a light
  * fill, so it is never hidden. The lines glide left between samples; pressing and dragging shows
  * the exact rates at that moment.
@@ -105,9 +104,8 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
             val height = (baseY - topY).coerceAtLeast(1f)
             val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
             val midY = baseY - height / 2f
-            drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, topY), Offset(size.width, topY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-            drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-            drawLine(gridColor, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = 1.dp.toPx())
+            // One dashed line at half the scale; the full-scale value is written under the graph.
+            drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
             val step = size.width / (slots - 1).coerceAtLeast(1)
             // While gliding the newest point sits just past the right edge, so it slides into view.
             val shift = (1f - glide.value) * step
@@ -124,10 +122,6 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
                 drawCircle(upColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.upBps, easedTop, baseY, height)))
             }
         }
-        // The full-scale value sits at the top right; the baseline is zero.
-        Box(Modifier.fillMaxSize().padding(end = 2.dp), contentAlignment = Alignment.TopEnd) {
-            MonoText(axisLabel(top), color = labelColor, size = 9.sp)
-        }
         val x = touchX
         val touched = if (x != null) sampleAt(x, widthPx, slots, history.size) else -1
         if (x != null && touched >= 0) {
@@ -139,9 +133,8 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
             val left = (if (x > widthPx / 2) x - cardPx - 12f else x + 12f)
                 .coerceIn(0f, (widthPx - cardPx).coerceAtLeast(0f))
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                tonalElevation = 2.dp,
                 modifier = Modifier.width(cardWidth).offset { IntOffset(left.roundToInt(), 0) },
             ) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
