@@ -65,6 +65,13 @@ class DemoSshExecutorTest {
         assertFalse(f.create(target("demo.invalid.example.com")) is DemoSshExecutor)
     }
 
+    @Test fun host_key_probe_skips_the_network_for_the_demo_host() = runTest {
+        val real = dev.openwrtmanager.app.ui.devices.FingerprintProbe { _, _ -> "SHA256:real" }
+        val probe = demoAwareProbe(real)
+        assertEquals(Demo.FINGERPRINT, probe.probe("demo.invalid", 22))
+        assertEquals("SHA256:real", probe.probe("192.168.1.1", 22))
+    }
+
     @Test fun preview_shows_refusal_and_sends_nothing_else() = runTest {
         val rec = RecordingExecutor(DemoSshExecutor())
         val change = ChangeSet("Lease time", listOf("Change lease time"), UciBatch().set("dhcp", "lan", "leasetime", "6h"), false)

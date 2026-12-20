@@ -110,9 +110,11 @@ object DeviceSetupModule {
 
     @Provides
     fun fingerprintProbe(): dev.openwrtmanager.app.ui.devices.FingerprintProbe =
-        dev.openwrtmanager.app.ui.devices.FingerprintProbe { host, port ->
-            dev.openwrtmanager.app.ssh.SshjExecutor.probeFingerprint(host, port)
-        }
+        dev.openwrtmanager.app.demo.demoAwareProbe(
+            dev.openwrtmanager.app.ui.devices.FingerprintProbe { host, port ->
+                dev.openwrtmanager.app.ssh.SshjExecutor.probeFingerprint(host, port)
+            },
+        )
 
     @Provides
     fun keySource(): dev.openwrtmanager.app.ui.devices.KeySource =

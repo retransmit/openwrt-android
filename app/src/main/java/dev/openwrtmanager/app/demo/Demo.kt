@@ -19,3 +19,7 @@ object Demo {
 /** Returns the pretend router for the demo host and [real]'s executor for everything else. */
 fun demoAwareFactory(real: SshExecutorFactory): SshExecutorFactory =
     SshExecutorFactory { target -> if (Demo.isDemo(target.host)) DemoSshExecutor() else real.create(target) }
+
+/** Gives the demo host its fixed fingerprint, so editing the demo device never looks up a real host. */
+fun demoAwareProbe(real: dev.openwrtmanager.app.ui.devices.FingerprintProbe): dev.openwrtmanager.app.ui.devices.FingerprintProbe =
+    dev.openwrtmanager.app.ui.devices.FingerprintProbe { host, port -> if (Demo.isDemo(host)) Demo.FINGERPRINT else real.probe(host, port) }
