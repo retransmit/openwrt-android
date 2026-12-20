@@ -50,6 +50,14 @@ class MirrorViewModelTest {
     private fun viewModel() = MirrorViewModel(profiles, { if (routerReachable) router else throw SshError.Unreachable() }, { gateway })
 
     @Test
+    fun the_demo_device_is_never_a_source() = runTest {
+        val (_, main) = setUp()
+        profiles.save(Profile(name = "Demo router", host = dev.openwrtmanager.app.demo.Demo.HOST, authType = AuthType.KEY))
+        val vm = viewModel().also { it.start() }
+        assertEquals(listOf(main), vm.ui.value.routers.map { it.id })
+    }
+
+    @Test
     fun lists_other_profiles_as_routers() = runTest {
         val (_, main) = setUp()
         val vm = viewModel().also { it.start() }

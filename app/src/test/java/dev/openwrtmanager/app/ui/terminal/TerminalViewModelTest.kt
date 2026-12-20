@@ -41,6 +41,14 @@ class TerminalViewModelTest {
     }
 
     @Test
+    fun a_device_that_cannot_have_a_shell_says_why() = runBlocking<Unit> {
+        val vm = TerminalViewModel { _, _ -> throw ShellUnavailable(dev.openwrtmanager.app.demo.Demo.NO_TERMINAL) }
+        vm.start(80, 24)
+        waitFor { vm.ui.value is TerminalUi.Failed }
+        assertEquals(dev.openwrtmanager.app.demo.Demo.NO_TERMINAL, (vm.ui.value as TerminalUi.Failed).message)
+    }
+
+    @Test
     fun a_new_size_after_opening_reaches_the_shell() = runBlocking<Unit> {
         val vm = viewModel()
         vm.start(80, 24)

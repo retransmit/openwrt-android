@@ -295,12 +295,12 @@ class RouterClient(private val ssh: SshExecutor) {
 
     companion object {
         private val SAFE_IFNAME = Regex("[A-Za-z0-9_.-]+")
-        private const val CLIENTS = "clients "
+        internal const val CLIENTS = "clients "
         private const val BATCH_TIMEOUT_MS = 20_000L
         const val MARK = "@@owm "
         const val MARK_RC = "@@owm-rc "
 
-        private val BATCH_COMMANDS = linkedMapOf(
+        internal val BATCH_COMMANDS = linkedMapOf(
             "board" to "ubus call system board",
             "info" to "ubus call system info",
             "wireless" to "ubus call network.wireless status",

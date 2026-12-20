@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Thrown by a [ShellOpener] when this device can never have a shell; the message is shown as is. */
+class ShellUnavailable(message: String) : Exception(message)
+
 /** Opens a shell on the current device over a connection of its own. Null when no device is connected. */
 fun interface ShellOpener {
     suspend fun open(cols: Int, rows: Int): SshShell?
@@ -87,6 +90,9 @@ class TerminalViewModel @Inject constructor(private val opener: ShellOpener) : V
                     if (failure == null) runCatching { pending.getCompleted()?.close() }
                 }
                 throw e
+            } catch (e: ShellUnavailable) {
+                _ui.value = TerminalUi.Failed(e.message ?: "Could not open a shell on the device.")
+                return@launch
             } catch (e: Exception) {
                 _ui.value = TerminalUi.Failed("Could not open a shell on the device.")
                 return@launch
