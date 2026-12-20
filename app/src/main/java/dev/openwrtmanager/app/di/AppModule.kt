@@ -81,7 +81,9 @@ object ConnectionModule {
     @Provides
     @Singleton
     fun executorFactory(): dev.openwrtmanager.app.connection.SshExecutorFactory =
-        dev.openwrtmanager.app.connection.SshExecutorFactory { target -> dev.openwrtmanager.app.ssh.SshjExecutor(target) }
+        dev.openwrtmanager.app.demo.demoAwareFactory(
+            dev.openwrtmanager.app.connection.SshExecutorFactory { target -> dev.openwrtmanager.app.ssh.SshjExecutor(target) },
+        )
 
     @Provides
     fun profileSessions(
@@ -189,7 +191,11 @@ object WifiModule {
         sessions: dev.openwrtmanager.app.connection.ProfileSessions,
     ): dev.openwrtmanager.app.ui.terminal.ShellOpener = dev.openwrtmanager.app.ui.terminal.ShellOpener { cols, rows ->
         val id = profiles.observeActiveId().first() ?: return@ShellOpener null
-        val executor = sessions.open(id) as? dev.openwrtmanager.app.ssh.SshjExecutor ?: return@ShellOpener null
+        val opened = sessions.open(id)
+        if (opened is dev.openwrtmanager.app.demo.DemoSshExecutor) {
+            throw dev.openwrtmanager.app.ui.terminal.ShellUnavailable(dev.openwrtmanager.app.demo.Demo.NO_TERMINAL)
+        }
+        val executor = opened as? dev.openwrtmanager.app.ssh.SshjExecutor ?: return@ShellOpener null
         val shell = try {
             executor.openShell(cols, rows)
         } catch (e: Exception) {
