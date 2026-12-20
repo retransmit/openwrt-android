@@ -102,7 +102,7 @@ internal object DemoData {
             put("total", 1_016_201_216L); put("free", 612_000_000L); put("shared", 1_310_720L)
             put("buffered", 4_096L); put("available", 735_000_000L); put("cached", 120_000_000L)
         })
-        put("root", buildJsonObject { put("total", 7_340_032L * 1024); put("free", 6_100_000L * 1024); put("used", 1_240_032L * 1024); put("avail", 6_100_000L * 1024) })
+        put("root", buildJsonObject { put("total", 7_340_032L); put("free", 6_100_000L); put("used", 1_240_032L); put("avail", 6_100_000L) })
         put("swap", buildJsonObject { put("total", 0); put("free", 0) })
     }
 
@@ -146,6 +146,9 @@ internal object DemoData {
         // Bytes per millisecond: about 6 MB/s down and 0.8 MB/s up on the internet side.
         val (rxBase, rxRate, txBase, txRate) = when {
             name.startsWith("pppoe") || name == "wan" -> listOf(412 * GB, 6_000L, 58 * GB, 800L)
+            // Home, guest and IoT carry very different amounts.
+            name.contains("guest") -> listOf(2 * GB, 40L, 9 * GB, 260L)
+            name.endsWith(".20") -> listOf(4 * GB, 20L, 1 * GB, 30L)
             else -> listOf(55 * GB, 750L, 380 * GB, 5_400L)
         }
         return obj {

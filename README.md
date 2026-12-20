@@ -24,6 +24,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Save several routers and access points as profiles and switch between them.
 - Log in with a password or a key. The app can create an ed25519 key and add it to the router so it no longer needs to keep the root password.
 - First connection shows the device fingerprint for you to confirm. If it ever changes, the app stops and asks.
+- Try without a router: a demo device with sample data shows every screen. It changes nothing and needs no network.
 
 **Home**
 - Live download and upload speed of the internet link. The graph shows download above a centre line and upload below it, on a labelled scale; press and drag to read any moment of the last two minutes.
