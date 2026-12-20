@@ -102,6 +102,7 @@ fun HomeScreen(
     onSwitchDevice: () -> Unit,
     onAddDevice: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
+    demo: dev.openwrtmanager.app.demo.DemoViewModel = hiltViewModel(),
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
@@ -109,7 +110,7 @@ fun HomeScreen(
     }
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val qr by viewModel.qr.collectAsStateWithLifecycle()
-    HomeContent(ui, viewModel::refresh, onSwitchDevice, onAddDevice, onShowQr = viewModel::showQr)
+    HomeContent(ui, viewModel::refresh, onSwitchDevice, onAddDevice, onShowQr = viewModel::showQr, onTryDemo = { demo.start() })
     qr?.let { QrDialog(it.ssid, it.payload, onDismiss = viewModel::dismissQr) }
 }
 
@@ -121,6 +122,7 @@ fun HomeContent(
     onSwitchDevice: () -> Unit,
     onAddDevice: () -> Unit,
     onShowQr: (String) -> Unit = {},
+    onTryDemo: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -168,6 +170,8 @@ fun HomeContent(
                 onAction = onAddDevice,
                 modifier = Modifier.padding(padding),
                 fillScreen = true,
+                secondaryLabel = "Try without a router",
+                onSecondary = onTryDemo,
             )
             return@Scaffold
         }

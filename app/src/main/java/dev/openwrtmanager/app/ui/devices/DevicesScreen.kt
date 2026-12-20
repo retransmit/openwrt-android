@@ -61,6 +61,7 @@ fun DevicesScreen(
     onOpened: () -> Unit,
     onBack: (() -> Unit)?,
     viewModel: DevicesViewModel = hiltViewModel(),
+    demo: dev.openwrtmanager.app.demo.DemoViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<Profile?>(null) }
@@ -97,6 +98,8 @@ fun DevicesScreen(
                 detail = "Add your OpenWrt router or access point to get started. You need its address and the root password.",
                 modifier = Modifier.padding(padding),
                 fillScreen = true,
+                actionLabel = "Try without a router",
+                onAction = { demo.start(onOpened) },
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),

@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -263,6 +264,8 @@ fun StateNotice(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     fillScreen: Boolean = false,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -293,6 +296,9 @@ fun StateNotice(
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(4.dp))
                 Button(onClick = onAction) { Text(actionLabel) }
+            }
+            if (secondaryLabel != null && onSecondary != null) {
+                TextButton(onClick = onSecondary) { Text(secondaryLabel) }
             }
         }
     }
