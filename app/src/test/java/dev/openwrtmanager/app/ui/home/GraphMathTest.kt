@@ -43,13 +43,13 @@ class GraphMathTest {
     }
 
     @Test
-    fun download_rises_above_the_centre_and_upload_falls_below() {
-        // Centre at y = 100, each half 80 px tall, scale top 200k.
-        assertEquals(100f, mirroredY(0, 200_000f, centreY = 100f, half = 80f, above = true), 0.01f)
-        assertEquals(60f, mirroredY(100_000, 200_000f, centreY = 100f, half = 80f, above = true), 0.01f)
-        assertEquals(20f, mirroredY(200_000, 200_000f, centreY = 100f, half = 80f, above = true), 0.01f)
-        assertEquals(140f, mirroredY(100_000, 200_000f, centreY = 100f, half = 80f, above = false), 0.01f)
-        assertEquals("never leaves its half", 180f, mirroredY(900_000, 200_000f, centreY = 100f, half = 80f, above = false), 0.01f)
+    fun both_rates_rise_from_the_bottom_on_one_scale() {
+        // Baseline at y = 180, graph 160 px tall, scale top 200k.
+        assertEquals(180f, rateY(0, 200_000f, baseY = 180f, height = 160f), 0.01f)
+        assertEquals(100f, rateY(100_000, 200_000f, baseY = 180f, height = 160f), 0.01f)
+        assertEquals(20f, rateY(200_000, 200_000f, baseY = 180f, height = 160f), 0.01f)
+        assertEquals("never leaves the graph", 20f, rateY(900_000, 200_000f, baseY = 180f, height = 160f), 0.01f)
+        assertEquals("a zero scale draws flat", 180f, rateY(5_000, 0f, baseY = 180f, height = 160f), 0.01f)
     }
 
     @Test

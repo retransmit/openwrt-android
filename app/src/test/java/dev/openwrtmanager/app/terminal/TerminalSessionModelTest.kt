@@ -25,7 +25,7 @@ class FakeShell : SshShell {
     override val output = sent
     var open = true
     override val isOpen: Boolean get() = open
-    val sizes = mutableListOf<Pair<Int, Int>>()
+    val sizes: MutableList<Pair<Int, Int>> = java.util.Collections.synchronizedList(mutableListOf())
     override fun resize(cols: Int, rows: Int) {
         sizes += cols to rows
     }
@@ -171,7 +171,8 @@ class TerminalSessionModelTest {
         val shell = FakeShell()
         val model = TerminalSessionModel(shell, 20, 3, scope)
         model.resize(30, 5)
-        assertEquals(listOf(30 to 5), shell.sizes)
+        // The size reaches the shell through the session's send queue, so it lands a moment later.
+        waitFor("shell resized") { shell.sizes == listOf(30 to 5) }
         waitFor("bigger screen") { model.screen.value.rows.size == 5 }
     }
 }

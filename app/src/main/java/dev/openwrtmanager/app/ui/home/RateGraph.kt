@@ -50,9 +50,10 @@ import dev.openwrtmanager.app.ui.kit.MonoText
 import kotlin.math.roundToInt
 
 /**
- * Rolling graph mirrored around a centre line: download fills above it, upload below, so the two
- * never overlap. Both halves share one tidy, labelled scale that eases between steps; the lines
- * glide left between samples; pressing and dragging shows the exact rates at that moment.
+ * Rolling graph where download and upload both rise from one baseline on one tidy, labelled scale
+ * that eases between steps. Download is a filled area; upload is drawn on top of it with a light
+ * fill, so it is never hidden. The lines glide left between samples; pressing and dragging shows
+ * the exact rates at that moment.
  */
 @Composable
 fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifier = Modifier) {
@@ -100,33 +101,32 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
                 },
         ) {
             val topY = 4.dp.toPx()
-            val bottomY = size.height - 4.dp.toPx()
-            val centreY = (topY + bottomY) / 2f
-            val half = ((bottomY - topY) / 2f).coerceAtLeast(1f)
+            val baseY = size.height - 2.dp.toPx()
+            val height = (baseY - topY).coerceAtLeast(1f)
             val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
+            val midY = baseY - height / 2f
             drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, topY), Offset(size.width, topY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-            drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, bottomY), Offset(size.width, bottomY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-            drawLine(gridColor, Offset(0f, centreY), Offset(size.width, centreY), strokeWidth = 1.dp.toPx())
+            drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            drawLine(gridColor, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = 1.dp.toPx())
             val step = size.width / (slots - 1).coerceAtLeast(1)
             // While gliding the newest point sits just past the right edge, so it slides into view.
             val shift = (1f - glide.value) * step
-            drawSeries(drawn.map { it.downBps }, step, shift, easedTop, centreY, half, above = true, downColor)
-            drawSeries(drawn.map { it.upBps }, step, shift, easedTop, centreY, half, above = false, upColor)
+            // Upload is drawn last, on top of the download fill, so it stays visible.
+            drawSeries(drawn.map { it.downBps }, step, shift, easedTop, topY, baseY, downColor, fillAlpha = 0.30f)
+            drawSeries(drawn.map { it.upBps }, step, shift, easedTop, topY, baseY, upColor, fillAlpha = 0.12f)
             touchX?.let { x ->
                 val index = sampleAt(x, size.width, slots, history.size)
                 if (index < 0) return@let
                 val sx = size.width - step * (history.size - 1 - index)
-                drawLine(labelColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, bottomY), strokeWidth = 1.dp.toPx())
+                drawLine(labelColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, baseY), strokeWidth = 1.dp.toPx())
                 val sample = history[index]
-                drawCircle(downColor, radius = 4.dp.toPx(), center = Offset(sx, mirroredY(sample.downBps, easedTop, centreY, half, above = true)))
-                drawCircle(upColor, radius = 4.dp.toPx(), center = Offset(sx, mirroredY(sample.upBps, easedTop, centreY, half, above = false)))
+                drawCircle(downColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.downBps, easedTop, baseY, height)))
+                drawCircle(upColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.upBps, easedTop, baseY, height)))
             }
         }
-        // Each half's full-scale value sits at its outer edge, on the right.
-        Column(Modifier.fillMaxSize().padding(end = 2.dp), horizontalAlignment = Alignment.End) {
-            MonoText("\u2193 ${axisLabel(top)}", color = downColor, size = 9.sp)
-            Box(Modifier.weight(1f))
-            MonoText("\u2191 ${axisLabel(top)}", color = upColor, size = 9.sp)
+        // The full-scale value sits at the top right; the baseline is zero.
+        Box(Modifier.fillMaxSize().padding(end = 2.dp), contentAlignment = Alignment.TopEnd) {
+            MonoText(axisLabel(top), color = labelColor, size = 9.sp)
         }
         val x = touchX
         val touched = if (x != null) sampleAt(x, widthPx, slots, history.size) else -1
@@ -167,14 +167,15 @@ private fun DrawScope.drawSeries(
     step: Float,
     shift: Float,
     scale: Float,
-    centreY: Float,
-    half: Float,
-    above: Boolean,
+    topY: Float,
+    baseY: Float,
     color: Color,
+    fillAlpha: Float,
 ) {
+    val height = (baseY - topY).coerceAtLeast(1f)
     val startX = size.width - step * (values.size - 1) + shift
     val points = values.mapIndexed { index, value ->
-        Offset(startX + step * index, mirroredY(value, scale, centreY, half, above))
+        Offset(startX + step * index, rateY(value, scale, baseY, height))
     }
     val line = Path().apply {
         moveTo(points.first().x, points.first().y)
@@ -187,12 +188,11 @@ private fun DrawScope.drawSeries(
     }
     val area = Path().apply {
         addPath(line)
-        lineTo(points.last().x, centreY)
-        lineTo(points.first().x, centreY)
+        lineTo(points.last().x, baseY)
+        lineTo(points.first().x, baseY)
         close()
     }
-    // Each fill is strongest at its peak and fades towards the centre line.
-    val edge = if (above) centreY - half else centreY + half
-    drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), color.copy(alpha = 0.04f)), startY = edge, endY = centreY))
+    // Each fill is strongest at the top of the scale and fades towards the baseline.
+    drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), color.copy(alpha = fillAlpha * 0.15f)), startY = topY, endY = baseY))
     drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }

@@ -50,12 +50,12 @@ fun <T> leadIn(samples: List<T>, slots: Int, zero: T): List<T> =
     if (samples.size >= slots) samples.takeLast(slots) else List(slots - samples.size) { zero } + samples
 
 /**
- * Where a rate sits in the mirrored graph: download rises [above] the centre line, upload falls
- * below it, each within its own half [half] tall, and never past the edge of that half.
+ * Where a rate sits in the graph: both download and upload rise from the baseline at [baseY] on
+ * one shared [scale], never past the top of the graph [height] above it.
  */
-fun mirroredY(bps: Long, scale: Float, centreY: Float, half: Float, above: Boolean): Float {
-    val offset = (bps / scale).coerceIn(0f, 1f) * half
-    return if (above) centreY - offset else centreY + offset
+fun rateY(bps: Long, scale: Float, baseY: Float, height: Float): Float {
+    if (scale <= 0f) return baseY
+    return baseY - (bps / scale).coerceIn(0f, 1f) * height
 }
 
 /** How long ago a sample [samplesBack] places from the newest was taken. */
