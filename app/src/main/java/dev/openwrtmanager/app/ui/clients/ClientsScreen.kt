@@ -29,10 +29,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -118,132 +117,132 @@ fun ClientsScreen(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = false,
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            val ready = ui as? ClientsUi.Ready
+            // Blocked only gets a tab when something is blocked; if the last one is unblocked, fall back to All.
+            val options = buildList {
+                add(ClientFilter.ALL)
+                add(ClientFilter.WIFI)
+                add(ClientFilter.WIRED)
+                if (ready != null && ready.blocked.isNotEmpty()) add(ClientFilter.BLOCKED)
+            }
+            val activeFilter = if (filter in options) filter else ClientFilter.ALL
+            if (ready != null) {
+                val counts = mapOf(
+                    ClientFilter.ALL to (ready.online.size + ready.blocked.count { it.link == ClientLink.OFFLINE }),
+                    ClientFilter.WIFI to ready.online.count { it.link == ClientLink.WIFI && !it.blocked },
+                    ClientFilter.WIRED to ready.online.count { it.link == ClientLink.WIRED && !it.blocked },
+                    ClientFilter.BLOCKED to ready.blocked.size,
+                )
+                PrimaryTabRow(selectedTabIndex = options.indexOf(activeFilter)) {
+                    options.forEach { option ->
+                        Tab(
+                            selected = activeFilter == option,
+                            onClick = { filter = option },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = { Text("${option.label} (${counts[option] ?: 0})", maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = false,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier.fillMaxSize(),
             ) {
-                when (val state = ui) {
-                    ClientsUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                    ClientsUi.Offline -> StateNotice(
-                        icon = Icons.Default.LinkOff,
-                        title = "Not connected",
-                        detail = "Connect to a device on the Home tab to see its clients.",
-                    )
-                    ClientsUi.Failed -> StateNotice(
-                        icon = Icons.Default.LinkOff,
-                        title = "Could not read clients",
-                        detail = "The device did not answer as expected.",
-                        actionLabel = "Try again",
-                        onAction = viewModel::refresh,
-                    )
-                    is ClientsUi.Ready -> {
-                        val trimmed = query.trim()
-                        val matches: (Client) -> Boolean = { c ->
-                            trimmed.isEmpty() ||
-                                (c.name?.contains(trimmed, ignoreCase = true) == true) ||
-                                (c.ip?.contains(trimmed, ignoreCase = true) == true) ||
-                                c.mac.contains(trimmed, ignoreCase = true) ||
-                                (c.ssid?.contains(trimmed, ignoreCase = true) == true)
-                        }
-
-                        val activeFilter = if (filter == ClientFilter.BLOCKED && state.blocked.isEmpty()) {
-                            ClientFilter.ALL
-                        } else {
-                            filter
-                        }
-                        val wifiClients = state.online.filter { it.link == ClientLink.WIFI && !it.blocked && matches(it) }
-                        val wiredClients = state.online.filter { it.link == ClientLink.WIRED && !it.blocked && matches(it) }
-                        val blockedClients = state.blocked.filter(matches)
-
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text("Search name, IP, or MAC") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (query.isNotEmpty()) {
-                                    IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = CircleShape,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                unfocusedBorderColor = Color.Transparent,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    when (val state = ui) {
+                        ClientsUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                        ClientsUi.Offline -> StateNotice(
+                            icon = Icons.Default.LinkOff,
+                            title = "Not connected",
+                            detail = "Connect to a device on the Home tab to see its clients.",
                         )
-
-                        val options = buildList {
-                            add(ClientFilter.ALL)
-                            add(ClientFilter.WIFI)
-                            add(ClientFilter.WIRED)
-                            if (state.blocked.isNotEmpty()) add(ClientFilter.BLOCKED)
-                        }
-                        val counts = mapOf(
-                            ClientFilter.ALL to (state.online.size + state.blocked.count { it.link == ClientLink.OFFLINE }),
-                            ClientFilter.WIFI to state.online.count { it.link == ClientLink.WIFI && !it.blocked },
-                            ClientFilter.WIRED to state.online.count { it.link == ClientLink.WIRED && !it.blocked },
-                            ClientFilter.BLOCKED to state.blocked.size,
+                        ClientsUi.Failed -> StateNotice(
+                            icon = Icons.Default.LinkOff,
+                            title = "Could not read clients",
+                            detail = "The device did not answer as expected.",
+                            actionLabel = "Try again",
+                            onAction = viewModel::refresh,
                         )
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            options.forEachIndexed { index, option ->
-                                SegmentedButton(
-                                    selected = activeFilter == option,
-                                    onClick = { filter = option },
-                                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                                ) {
-                                    Text("${option.label} (${counts[option] ?: 0})", maxLines = 1)
-                                }
+                        is ClientsUi.Ready -> {
+                            val trimmed = query.trim()
+                            val matches: (Client) -> Boolean = { c ->
+                                trimmed.isEmpty() ||
+                                    (c.name?.contains(trimmed, ignoreCase = true) == true) ||
+                                    (c.ip?.contains(trimmed, ignoreCase = true) == true) ||
+                                    c.mac.contains(trimmed, ignoreCase = true) ||
+                                    (c.ssid?.contains(trimmed, ignoreCase = true) == true)
                             }
-                        }
 
-                        if (state.missing.isNotEmpty()) {
-                            BannerCard(
-                                text = "Partial results: ${state.missing.joinToString(", ")} did not respond.",
-                                icon = Icons.Default.Info,
-                                tone = BannerTone.INFO,
-                            )
-                        }
+                            val wifiClients = state.online.filter { it.link == ClientLink.WIFI && !it.blocked && matches(it) }
+                            val wiredClients = state.online.filter { it.link == ClientLink.WIRED && !it.blocked && matches(it) }
+                            val blockedClients = state.blocked.filter(matches)
 
-                        if (state.wiredUnreadable) {
-                            BannerCard(
-                                text = "Wired devices may be missing: the router listed nearby devices in a form this app could not read.",
-                                icon = Icons.Default.Warning,
-                                tone = BannerTone.WARNING,
-                            )
-                        }
-
-                        val shownWifi = if (activeFilter == ClientFilter.ALL || activeFilter == ClientFilter.WIFI) wifiClients else emptyList()
-                        val shownWired = if (activeFilter == ClientFilter.ALL || activeFilter == ClientFilter.WIRED) wiredClients else emptyList()
-                        val shownBlocked = if (activeFilter == ClientFilter.ALL || activeFilter == ClientFilter.BLOCKED) blockedClients else emptyList()
-
-                        if (shownWifi.isEmpty() && shownWired.isEmpty() && shownBlocked.isEmpty()) {
-                            StateNotice(
-                                icon = Icons.Default.Devices,
-                                title = if (trimmed.isNotEmpty() || activeFilter != ClientFilter.ALL) "No matching clients" else "No connected devices",
-                                detail = if (trimmed.isNotEmpty() || activeFilter != ClientFilter.ALL) {
-                                    "Try clearing the filter or search query."
-                                } else {
-                                    "Devices connected via Wi-Fi or Ethernet will show up here."
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = { Text("Search name, IP, or MAC") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) {
+                                        IconButton(onClick = { query = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
                                 },
+                                singleLine = true,
+                                shape = CircleShape,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unfocusedBorderColor = Color.Transparent,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        } else {
-                            val usage = state.usage.byMac
-                            ClientList("Wi-Fi · ${shownWifi.size}", shownWifi, usage) { open = it }
-                            ClientList("Wired · ${shownWired.size}", shownWired, usage) { open = it }
-                            ClientList("Blocked · ${shownBlocked.size}", shownBlocked, usage) { open = it }
+
+                            if (state.missing.isNotEmpty()) {
+                                BannerCard(
+                                    text = "Partial results: ${state.missing.joinToString(", ")} did not respond.",
+                                    icon = Icons.Default.Info,
+                                    tone = BannerTone.INFO,
+                                )
+                            }
+
+                            if (state.wiredUnreadable) {
+                                BannerCard(
+                                    text = "Wired devices may be missing: the router listed nearby devices in a form this app could not read.",
+                                    icon = Icons.Default.Warning,
+                                    tone = BannerTone.WARNING,
+                                )
+                            }
+
+                            val shownWifi = if (activeFilter == ClientFilter.ALL || activeFilter == ClientFilter.WIFI) wifiClients else emptyList()
+                            val shownWired = if (activeFilter == ClientFilter.ALL || activeFilter == ClientFilter.WIRED) wiredClients else emptyList()
+                            val shownBlocked = if (activeFilter == ClientFilter.ALL || activeFilter == ClientFilter.BLOCKED) blockedClients else emptyList()
+
+                            if (shownWifi.isEmpty() && shownWired.isEmpty() && shownBlocked.isEmpty()) {
+                                StateNotice(
+                                    icon = Icons.Default.Devices,
+                                    title = if (trimmed.isNotEmpty() || activeFilter != ClientFilter.ALL) "No matching clients" else "No connected devices",
+                                    detail = if (trimmed.isNotEmpty() || activeFilter != ClientFilter.ALL) {
+                                        "Try clearing the filter or search query."
+                                    } else {
+                                        "Devices connected via Wi-Fi or Ethernet will show up here."
+                                    },
+                                )
+                            } else {
+                                val usage = state.usage.byMac
+                                ClientList("Wi-Fi · ${shownWifi.size}", shownWifi, usage) { open = it }
+                                ClientList("Wired · ${shownWired.size}", shownWired, usage) { open = it }
+                                ClientList("Blocked · ${shownBlocked.size}", shownBlocked, usage) { open = it }
+                            }
                         }
                     }
                 }
