@@ -105,8 +105,8 @@ fun PackagesScreen(onBack: () -> Unit, viewModel: PackagesViewModel = hiltViewMo
     Screen("Packages", onBack) { modifier ->
         Column(modifier) {
             PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Installed (${ui.installed.size})") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Find") })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant, text = { Text("Installed (${ui.installed.size})") })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant, text = { Text("Find") })
             }
             if (ui.loading || ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (ui.offline) {

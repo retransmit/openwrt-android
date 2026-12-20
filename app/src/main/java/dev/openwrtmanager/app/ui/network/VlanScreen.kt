@@ -36,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -127,104 +129,106 @@ fun VlanScreen(
             }
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = false,
-            onRefresh = {
-                viewModel.load()
-                extras.load()
-            },
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (offline) {
-                    StateNotice(
-                        icon = Icons.Default.LinkOff,
-                        title = "Not connected",
-                        detail = "Connect to a device on the Home tab to manage its interfaces, VLANs, and DHCP.",
-                    )
-                } else {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        val readyExtras = extrasUi as? ExtrasUi.Ready
-                        val readyVlans = ui as? VlanUi.Ready
-                        NetworkSection.entries.forEachIndexed { index, item ->
-                            val count = when (item) {
-                                NetworkSection.INTERFACES -> readyExtras?.interfaces?.size
-                                NetworkSection.VLANS -> readyVlans?.rows?.size
-                                NetworkSection.DHCP -> readyExtras?.reservations?.size
-                            }
-                            SegmentedButton(
-                                selected = section == item,
-                                onClick = { section = item },
-                                shape = SegmentedButtonDefaults.itemShape(index, NetworkSection.entries.size),
-                            ) {
-                                Text(if (count != null) "${item.label} ($count)" else item.label, maxLines = 1)
-                            }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (!offline) {
+                val readyExtras = extrasUi as? ExtrasUi.Ready
+                val readyVlans = ui as? VlanUi.Ready
+                PrimaryTabRow(selectedTabIndex = section.ordinal) {
+                    NetworkSection.entries.forEach { item ->
+                        val count = when (item) {
+                            NetworkSection.INTERFACES -> readyExtras?.interfaces?.size
+                            NetworkSection.VLANS -> readyVlans?.rows?.size
+                            NetworkSection.DHCP -> readyExtras?.reservations?.size
                         }
+                        Tab(
+                            selected = section == item,
+                            onClick = { section = item },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = { Text(if (count != null) "${item.label} ($count)" else item.label, maxLines = 1, softWrap = false) },
+                        )
                     }
-
-                    when (section) {
-                        NetworkSection.INTERFACES -> when (val e = extrasUi) {
-                            ExtrasUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                            ExtrasUi.Offline -> Unit
-                            ExtrasUi.Failed -> StateNotice(
-                                icon = Icons.Default.LinkOff,
-                                title = "Could not read interfaces",
-                                detail = "The device did not answer as expected.",
-                                actionLabel = "Try again",
-                                onAction = extras::load,
-                            )
-                            is ExtrasUi.Ready -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                InternetCard(e, onTest = extras::testInternet)
-                                InterfacesSection(e, onEditPool = { dialogs.pool = it })
-                            }
-                        }
-
-                        NetworkSection.VLANS -> when (val state = ui) {
-                            VlanUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                            VlanUi.Offline -> Unit
-                            VlanUi.Failed -> StateNotice(
-                                icon = Icons.Default.LinkOff,
-                                title = "Could not read VLAN settings",
-                                detail = "The device did not answer as expected.",
-                                actionLabel = "Try again",
-                                onAction = viewModel::load,
-                            )
-                            VlanUi.Unsupported -> StateNotice(
-                                icon = Icons.Default.Lan,
-                                title = "VLANs unavailable here",
-                                detail = "This device's home network is not on a DSA bridge with switch ports.",
-                            )
-                            is VlanUi.Ready -> {
-                                SwitchPortsStrip(state.ports, state.rows, state.filtering)
-                                state.rows.forEach { row ->
-                                    VlanCard(row, state.ports, onEdit = { editing = row }, onRemove = { removing = row })
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = false,
+                onRefresh = {
+                    viewModel.load()
+                    extras.load()
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (offline) {
+                        StateNotice(
+                            icon = Icons.Default.LinkOff,
+                            title = "Not connected",
+                            detail = "Connect to a device on the Home tab to manage its interfaces, VLANs, and DHCP.",
+                        )
+                    } else {
+                        when (section) {
+                            NetworkSection.INTERFACES -> when (val e = extrasUi) {
+                                ExtrasUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                                ExtrasUi.Offline -> Unit
+                                ExtrasUi.Failed -> StateNotice(
+                                    icon = Icons.Default.LinkOff,
+                                    title = "Could not read interfaces",
+                                    detail = "The device did not answer as expected.",
+                                    actionLabel = "Try again",
+                                    onAction = extras::load,
+                                )
+                                is ExtrasUi.Ready -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    InternetCard(e, onTest = extras::testInternet)
+                                    InterfacesSection(e, onEditPool = { dialogs.pool = it })
                                 }
-                                Spacer(Modifier.height(76.dp))
                             }
-                        }
 
-                        NetworkSection.DHCP -> when (val e = extrasUi) {
-                            ExtrasUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                            ExtrasUi.Offline -> Unit
-                            ExtrasUi.Failed -> StateNotice(
-                                icon = Icons.Default.LinkOff,
-                                title = "Could not read DHCP settings",
-                                detail = "The device did not answer as expected.",
-                                actionLabel = "Try again",
-                                onAction = extras::load,
-                            )
-                            is ExtrasUi.Ready -> DhcpSection(
-                                e,
-                                onEditPool = { dialogs.pool = it },
-                                onEditReservation = { dialogs.reservation = it },
-                                onRemoveReservation = { review(extras.removeReservation(it)) },
-                            )
+                            NetworkSection.VLANS -> when (val state = ui) {
+                                VlanUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                                VlanUi.Offline -> Unit
+                                VlanUi.Failed -> StateNotice(
+                                    icon = Icons.Default.LinkOff,
+                                    title = "Could not read VLAN settings",
+                                    detail = "The device did not answer as expected.",
+                                    actionLabel = "Try again",
+                                    onAction = viewModel::load,
+                                )
+                                VlanUi.Unsupported -> StateNotice(
+                                    icon = Icons.Default.Lan,
+                                    title = "VLANs unavailable here",
+                                    detail = "This device's home network is not on a DSA bridge with switch ports.",
+                                )
+                                is VlanUi.Ready -> {
+                                    SwitchPortsStrip(state.ports, state.rows, state.filtering)
+                                    state.rows.forEach { row ->
+                                        VlanCard(row, state.ports, onEdit = { editing = row }, onRemove = { removing = row })
+                                    }
+                                    Spacer(Modifier.height(76.dp))
+                                }
+                            }
+
+                            NetworkSection.DHCP -> when (val e = extrasUi) {
+                                ExtrasUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                                ExtrasUi.Offline -> Unit
+                                ExtrasUi.Failed -> StateNotice(
+                                    icon = Icons.Default.LinkOff,
+                                    title = "Could not read DHCP settings",
+                                    detail = "The device did not answer as expected.",
+                                    actionLabel = "Try again",
+                                    onAction = extras::load,
+                                )
+                                is ExtrasUi.Ready -> DhcpSection(
+                                    e,
+                                    onEditPool = { dialogs.pool = it },
+                                    onEditReservation = { dialogs.reservation = it },
+                                    onRemoveReservation = { review(extras.removeReservation(it)) },
+                                )
+                            }
                         }
                     }
                 }
