@@ -76,7 +76,8 @@ class MirrorViewModel @Inject constructor(
                 val ports = layout?.ports.orEmpty()
                 _ui.value = MirrorUi(
                     loading = false,
-                    routers = profiles.observeAll().first().filter { it.id != activeId },
+                    // The demo device's networks are made up: never copy them to a real device.
+                    routers = profiles.observeAll().first().filter { it.id != activeId && !dev.openwrtmanager.app.demo.Demo.isDemo(it.host) },
                     ports = ports,
                     // Never guessed: a wrong port leaves guest devices without addresses and nothing says why.
                     uplink = ports.singleOrNull(),

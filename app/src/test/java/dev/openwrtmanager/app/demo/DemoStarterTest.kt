@@ -4,6 +4,9 @@ import dev.openwrtmanager.app.data.AuthType
 import dev.openwrtmanager.app.data.Profile
 import dev.openwrtmanager.app.testing.FakeProfileRepository
 import dev.openwrtmanager.app.testing.InMemorySecretStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -33,5 +36,19 @@ class DemoStarterTest {
         assertEquals(first, second)
         assertEquals(1, repo.observeAll().first().count { Demo.isDemo(it.host) })
         assertEquals(second, repo.observeActiveId().first())
+    }
+
+    @Test fun two_quick_taps_add_one_profile() = runTest {
+        // Saving takes a moment, as it does on the real database.
+        val slow = object : dev.openwrtmanager.app.data.ProfileRepository by repo {
+            override suspend fun save(profile: Profile): Long {
+                delay(50)
+                return repo.save(profile)
+            }
+        }
+        val starter = DemoStarter(slow, secrets)
+        val ids = listOf(async { starter.start() }, async { starter.start() }).awaitAll()
+        assertEquals(ids[0], ids[1])
+        assertEquals(1, repo.observeAll().first().count { Demo.isDemo(it.host) })
     }
 }
