@@ -261,9 +261,7 @@ private fun SpeedCard(rate: Rate?, history: List<Rate>) {
                     val muted = scheme.onSurfaceVariant
                     MonoText("${GRAPH_SLOTS * GRAPH_SAMPLE_MS / 60_000} min", color = muted, size = 10.sp)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        val scale = axisLabel(niceScaleTop(peak))
-                        val text = if (history.size >= 2 && peak > 0L) "$scale scale · peak ${formatRate(peak)}" else "$scale scale"
-                        MonoText(text, color = muted, size = 10.sp)
+                        MonoText("${axisLabel(niceScaleTop(peak))} scale", color = muted, size = 10.sp)
                     }
                     MonoText("now", color = muted, size = 10.sp)
                 }
