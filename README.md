@@ -27,7 +27,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Try without a router: a demo device with sample data shows every screen. It changes nothing and needs no network.
 
 **Home**
-- Live download and upload speed of the internet link. The graph sits in its own panel, shows download and upload rising from one baseline on a shared scale, and lists the time span, scale and peak underneath; dots mark the live value, and pressing and dragging shows any moment of the last two minutes in the card's header.
+- Live download and upload speed of the internet link. The graph sits in its own panel, shows download and upload rising from one baseline on a shared scale, and lists the time span, scale and peak underneath; pressing and dragging shows any moment of the last two minutes in the card's header.
 - How long the router takes to answer, next to its online status.
 - Uptime, clients, load, memory and flash usage, plus model and firmware.
 - Wi-Fi networks with their bands and connected device counts, and a join code (QR) for each.

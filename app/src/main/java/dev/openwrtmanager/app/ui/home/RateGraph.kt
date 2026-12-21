@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,9 +44,8 @@ data class Scrub(val rate: Rate, val samplesBack: Int)
 /**
  * Rolling graph, drawn inside the speed card's inset panel, where download and upload both rise
  * from one baseline on one tidy scale that eases between steps. Download is a filled area; upload
- * is a slimmer line drawn on top with a thin outline, so it is never hidden. Dots mark the live
- * value at the right edge and pulse as each sample arrives; before any data the baseline is
- * dashed. Pressing and dragging reports the sample under the finger through [onScrub], so the card
+ * is a slimmer line drawn on top with a thin outline, so it is never hidden. Before any data
+ * the baseline is dashed. Pressing and dragging reports the sample under the finger through [onScrub], so the card
  * can show it in its own header instead of covering the graph.
  */
 @Composable
@@ -82,9 +80,7 @@ fun RateGraph(
     DisposableEffect(Unit) { onDispose { report(null) } }
 
     BoxWithConstraints(modifier.semantics { contentDescription = description }) {
-        val edgePad = with(LocalDensity.current) { EDGE_PAD.toPx() }
-        // The lines end a little short of the right edge so the live dots are never cut in half.
-        val plotWidth = (constraints.maxWidth.toFloat() - edgePad).coerceAtLeast(1f)
+        val plotWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val step = plotWidth / (slots - 1).coerceAtLeast(1)
         fun pick(x: Float) = sampleAt(x, plotWidth, slots, samples.size, (1f - glide.value) * step)
 
@@ -148,28 +144,7 @@ fun RateGraph(
                 drawSeries(samples.map { it.upBps }, step, shift, easedTop, topY, baseY, upColor, fillAlpha = 0.14f, stroke = 1.5.dp.toPx(), halo = panelColor)
             }
 
-            // Live dots where the lines meet the right edge, following the curve as it slides.
-            val newest = samples.last()
-            val older = samples.getOrNull(count - 2) ?: newest
-            val weight = edgeWeight(glide.value)
-            fun edgeY(from: Long, to: Long): Float {
-                val a = rateY(from, easedTop, baseY, height)
-                return a + (rateY(to, easedTop, baseY, height) - a) * weight
-            }
-            val dot = 3.5.dp.toPx()
             val ring = 1.5.dp.toPx()
-            val downDot = Offset(plotWidth, edgeY(older.downBps, newest.downBps))
-            val upDot = Offset(plotWidth, edgeY(older.upBps, newest.upBps))
-            // A ring spreads from the download dot as each sample arrives, then fades.
-            val pulse = (glide.value / 0.45f).coerceAtMost(1f)
-            if (pulse < 1f) {
-                drawCircle(downColor.copy(alpha = 0.5f * (1f - pulse)), radius = dot + 9.dp.toPx() * pulse, center = downDot, style = Stroke(width = ring))
-            }
-            drawCircle(panelColor, radius = dot + ring, center = upDot)
-            drawCircle(upColor, radius = dot, center = upDot)
-            drawCircle(panelColor, radius = dot + ring, center = downDot)
-            drawCircle(downColor, radius = dot, center = downDot)
-
             if (touched >= 0) {
                 val sx = sampleX(touched, count, plotWidth, slots, shift)
                 drawLine(markerColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, baseY), strokeWidth = 1.dp.toPx())
@@ -183,9 +158,6 @@ fun RateGraph(
         }
     }
 }
-
-/** Room kept to the right of the lines for the live dots. */
-private val EDGE_PAD = 6.dp
 
 private fun DrawScope.drawSeries(
     values: List<Long>,

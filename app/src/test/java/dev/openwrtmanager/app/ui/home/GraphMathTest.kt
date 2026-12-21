@@ -54,18 +54,6 @@ class GraphMathTest {
     }
 
     @Test
-    fun the_live_dot_sits_on_the_curve_at_the_right_edge() {
-        // At the ends of a glide the edge is exactly on a sample.
-        assertEquals(0f, edgeWeight(0f), 0.001f)
-        assertEquals(1f, edgeWeight(1f), 0.001f)
-        // Halfway across, the curve is halfway between the two samples.
-        assertEquals(0.5f, edgeWeight(0.5f), 0.001f)
-        // The curve is flat at each sample, so early on it has barely left the older one.
-        assertEquals(true, edgeWeight(0.1f) < 0.1f)
-        assertEquals(true, edgeWeight(0.9f) > 0.9f)
-    }
-
-    @Test
     fun both_rates_rise_from_the_bottom_on_one_scale() {
         // Baseline at y = 180, graph 160 px tall, scale top 200k.
         assertEquals(180f, rateY(0, 200_000f, baseY = 180f, height = 160f), 0.01f)

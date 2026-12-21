@@ -52,24 +52,6 @@ fun sampleX(index: Int, count: Int, width: Float, slots: Int, shift: Float = 0f)
     return width - step * (count - 1 - index) + shift
 }
 
-/**
- * How far the curve has risen from the older sample towards the newest where it crosses the right
- * edge, when the edge is [fraction] of the way between them. Each segment is a cubic whose control
- * points sit at the midpoint, flat at both samples, so this solves the curve's x for its height.
- */
-fun edgeWeight(fraction: Float): Float {
-    val f = fraction.coerceIn(0f, 1f)
-    var low = 0f
-    var high = 1f
-    // x(t) = 1.5 t (1 - t) + t^3 rises steadily from 0 to 1, so halving finds t.
-    repeat(20) {
-        val t = (low + high) / 2f
-        if (1.5f * t * (1f - t) + t * t * t < f) low = t else high = t
-    }
-    val t = (low + high) / 2f
-    return 3f * t * t - 2f * t * t * t
-}
-
 /** The samples as drawn: zeros in front until the window is full, so the line spans the graph. */
 fun <T> leadIn(samples: List<T>, slots: Int, zero: T): List<T> =
     if (samples.size >= slots) samples.takeLast(slots) else List(slots - samples.size) { zero } + samples
