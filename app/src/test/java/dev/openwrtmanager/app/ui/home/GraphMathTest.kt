@@ -43,6 +43,29 @@ class GraphMathTest {
     }
 
     @Test
+    fun a_touch_follows_the_line_while_a_new_sample_slides_in() {
+        // Mid-glide every point sits 6 px right of its resting place, so the touch must too.
+        assertEquals(9, sampleAt(x = 596f, width = 590f, slots = 60, count = 10, shift = 6f))
+        assertEquals(8, sampleAt(x = 588f, width = 590f, slots = 60, count = 10, shift = 6f))
+        // Without the shift, x = 588 would have picked the newest sample, one step off the line.
+        assertEquals(9, sampleAt(x = 588f, width = 590f, slots = 60, count = 10))
+        assertEquals(596f, sampleX(index = 9, count = 10, width = 590f, slots = 60, shift = 6f), 0.01f)
+        assertEquals(586f, sampleX(index = 8, count = 10, width = 590f, slots = 60, shift = 6f), 0.01f)
+    }
+
+    @Test
+    fun the_live_dot_sits_on_the_curve_at_the_right_edge() {
+        // At the ends of a glide the edge is exactly on a sample.
+        assertEquals(0f, edgeWeight(0f), 0.001f)
+        assertEquals(1f, edgeWeight(1f), 0.001f)
+        // Halfway across, the curve is halfway between the two samples.
+        assertEquals(0.5f, edgeWeight(0.5f), 0.001f)
+        // The curve is flat at each sample, so early on it has barely left the older one.
+        assertEquals(true, edgeWeight(0.1f) < 0.1f)
+        assertEquals(true, edgeWeight(0.9f) > 0.9f)
+    }
+
+    @Test
     fun both_rates_rise_from_the_bottom_on_one_scale() {
         // Baseline at y = 180, graph 160 px tall, scale top 200k.
         assertEquals(180f, rateY(0, 200_000f, baseY = 180f, height = 160f), 0.01f)

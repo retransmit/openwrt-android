@@ -1,6 +1,11 @@
 package dev.openwrtmanager.app.ui.home
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +55,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -230,15 +238,25 @@ private fun rateParts(bps: Long): Pair<String, String> = formatRate(bps).let { i
 private fun SpeedCard(rate: Rate?, history: List<Rate>) {
     val peak = history.maxOfOrNull { maxOf(it.downBps, it.upBps) } ?: 0L
     val scheme = MaterialTheme.colorScheme
-    SectionCard(label = "Internet", trailing = { LiveChip() }, glow = true) {
+    // While a finger is on the graph, the header shows that moment instead of the live rates.
+    var scrub by remember { mutableStateOf<Scrub?>(null) }
+    val shown = scrub?.rate ?: rate
+    val age = scrub?.let { ageLabel(it.samplesBack, GRAPH_SAMPLE_MS) }
+    SectionCard(label = "Internet", trailing = { LiveChip(age) }, glow = true) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            SpeedValue("↓", "Download", rate?.downBps, scheme.primary, 32.sp)
-            SpeedValue("↑", "Upload", rate?.upBps, scheme.tertiary, 22.sp)
+            SpeedValue("↓", "Download", shown?.downBps, scheme.primary, 32.sp)
+            SpeedValue("↑", "Upload", shown?.upBps, scheme.tertiary, 22.sp)
         }
         // The graph sits in its own inset panel, with the time span and scale written underneath.
         Surface(shape = RoundedCornerShape(22.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RateGraph(history, slots = GRAPH_SLOTS, sampleMs = GRAPH_SAMPLE_MS, modifier = Modifier.fillMaxWidth().height(112.dp))
+                RateGraph(
+                    history,
+                    slots = GRAPH_SLOTS,
+                    sampleMs = GRAPH_SAMPLE_MS,
+                    modifier = Modifier.fillMaxWidth().height(112.dp),
+                    onScrub = { scrub = it },
+                )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val muted = scheme.onSurfaceVariant
                     MonoText("${GRAPH_SLOTS * GRAPH_SAMPLE_MS / 60_000} min", color = muted, size = 10.sp)
@@ -254,15 +272,21 @@ private fun SpeedCard(rate: Rate?, history: List<Rate>) {
     }
 }
 
+/** "Live" normally; while the graph is pressed, how long ago the moment shown in the header was. */
 @Composable
-private fun LiveChip() {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-        Text(
-            "● Live",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-        )
+private fun LiveChip(age: String?) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (age == null) scheme.primaryContainer else scheme.secondaryContainer, label = "chip")
+    val content by animateColorAsState(if (age == null) scheme.onPrimaryContainer else scheme.onSecondaryContainer, label = "chip text")
+    Surface(shape = CircleShape, color = container) {
+        AnimatedContent(targetState = age, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "chip label") { shownAge ->
+            Text(
+                shownAge ?: "● Live",
+                style = MaterialTheme.typography.labelSmall,
+                color = content,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
     }
 }
 
