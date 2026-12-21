@@ -34,15 +34,22 @@ fun axisLabel(bps: Long): String {
 
 /**
  * Which sample a touch at [x] points at, for a graph [width] wide with [slots] positions and
- * [count] samples, the newest at the right edge. -1 when the touch is on the flat lead-in left of
- * the oldest sample, or there are no samples.
+ * [count] samples, the newest at the right edge. [shift] is how far right every point sits while a
+ * new sample slides in. -1 when the touch is on the flat lead-in left of the oldest sample, or
+ * there are no samples.
  */
-fun sampleAt(x: Float, width: Float, slots: Int, count: Int): Int {
+fun sampleAt(x: Float, width: Float, slots: Int, count: Int, shift: Float = 0f): Int {
     if (count <= 0) return -1
     val step = width / (slots - 1).coerceAtLeast(1)
-    val back = ((width - x) / step).roundToInt()
+    val back = ((width + shift - x) / step).roundToInt()
     if (back > count - 1) return -1
     return (count - 1 - back).coerceIn(0, count - 1)
+}
+
+/** Where sample [index] of [count] is drawn across the graph, including the glide's [shift]. */
+fun sampleX(index: Int, count: Int, width: Float, slots: Int, shift: Float = 0f): Float {
+    val step = width / (slots - 1).coerceAtLeast(1)
+    return width - step * (count - 1 - index) + shift
 }
 
 /** The samples as drawn: zeros in front until the window is full, so the line spans the graph. */

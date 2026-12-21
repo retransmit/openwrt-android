@@ -232,17 +232,9 @@ private fun rateParts(bps: Long): Pair<String, String> = formatRate(bps).let { i
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpeedCard(rate: Rate?, history: List<Rate>) {
-    val peak = history.maxOfOrNull { maxOf(it.downBps, it.upBps) } ?: 0L
     SectionCard(
         label = "Internet",
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (history.size >= 2 && peak > 0L) {
-                    MonoText("peak ${formatRate(peak)}", color = MaterialTheme.colorScheme.onSurfaceVariant, size = 10.sp)
-                }
-                LiveMarker()
-            }
-        },
+        trailing = { LiveMarker() },
         glow = true,
     ) {
         FlowRow(

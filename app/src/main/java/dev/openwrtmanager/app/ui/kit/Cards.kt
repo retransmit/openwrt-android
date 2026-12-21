@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -43,7 +42,8 @@ import dev.openwrtmanager.app.ui.theme.LocalExtraColors
 
 /**
  * M3 tonal card with an optional label header and trailing slot.
- * Uses surfaceContainerLow (or surfaceContainer when elevated/glowing) instead of harsh wireframe borders.
+ * Uses surfaceContainerLow, or the slightly raised surfaceContainer when [glow] is set, instead of harsh
+ * wireframe borders. It is a flat tone: no gradient wash.
  */
 @Composable
 fun SectionCard(
@@ -54,7 +54,6 @@ fun SectionCard(
     contentPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val tint = LocalExtraColors.current.accentTint
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -62,7 +61,6 @@ fun SectionCard(
     ) {
         Column(
             Modifier
-                .then(if (glow) Modifier.background(Brush.linearGradient(0f to tint, 0.7f to Color.Transparent)) else Modifier)
                 .padding(if (contentPadding) 16.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

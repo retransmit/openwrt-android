@@ -115,9 +115,10 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
             drawSeries(drawn.map { it.downBps }, step, shift, easedTop, topY, baseY, downColor, fillAlpha = 0.30f)
             drawSeries(drawn.map { it.upBps }, step, shift, easedTop, topY, baseY, upColor, fillAlpha = 0.12f)
             touchX?.let { x ->
-                val index = sampleAt(x, size.width, slots, history.size)
+                // The marker follows the line while it glides, so it sits on the sample it reports.
+                val index = sampleAt(x, size.width, slots, history.size, shift)
                 if (index < 0) return@let
-                val sx = size.width - step * (history.size - 1 - index)
+                val sx = sampleX(index, history.size, size.width, slots, shift)
                 drawLine(labelColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, baseY), strokeWidth = 1.dp.toPx())
                 val sample = history[index]
                 drawCircle(downColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.downBps, easedTop, baseY, height)))
@@ -129,7 +130,8 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
             MonoText(axisLabel(top), color = labelColor, size = 9.sp)
         }
         val x = touchX
-        val touched = if (x != null) sampleAt(x, widthPx, slots, history.size) else -1
+        val glideShift = (1f - glide.value) * widthPx / (slots - 1).coerceAtLeast(1)
+        val touched = if (x != null) sampleAt(x, widthPx, slots, history.size, glideShift) else -1
         if (x != null && touched >= 0) {
             val index = touched
             val sample = history[index]
