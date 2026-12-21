@@ -7,18 +7,27 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,45 +37,37 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.openwrtmanager.app.domain.Rate
 import dev.openwrtmanager.app.ui.common.formatRate
-
-/** The moment a press on the graph points at: that sample's rates, and how many samples ago it was. */
-data class Scrub(val rate: Rate, val samplesBack: Int)
+import dev.openwrtmanager.app.ui.kit.MonoText
+import kotlin.math.roundToInt
 
 /**
- * Rolling graph, drawn inside the speed card's inset panel, where download and upload both rise
- * from one baseline on one tidy scale that eases between steps. Download is a filled area; upload
- * is a slimmer line drawn on top with a thin outline, so it is never hidden. Before any data
- * the baseline is dashed. Pressing and dragging reports the sample under the finger through [onScrub], so the card
- * can show it in its own header instead of covering the graph.
+ * Rolling graph where download and upload both rise from one baseline on one tidy, labelled scale
+ * that eases between steps. Download is a filled area; upload is drawn on top of it with a light
+ * fill, so it is never hidden. The lines glide left between samples; pressing and dragging shows
+ * the exact rates at that moment.
  */
 @Composable
-fun RateGraph(
-    history: List<Rate>,
-    slots: Int,
-    sampleMs: Long,
-    modifier: Modifier = Modifier,
-    onScrub: (Scrub?) -> Unit = {},
-) {
+fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifier = Modifier) {
     val downColor = MaterialTheme.colorScheme.primary
     val upColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    val markerColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val panelColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val samples = history.takeLast(slots)
-    val peak = samples.maxOfOrNull { maxOf(it.downBps, it.upBps) } ?: 0L
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val peak = history.maxOfOrNull { maxOf(it.downBps, it.upBps) } ?: 0L
     val top = niceScaleTop(peak)
     val easedTop by animateFloatAsState(top.toFloat(), tween(500), label = "graph scale")
-    val ready = samples.isNotEmpty()
+    val ready = history.isNotEmpty()
     val description = if (!ready) "Speed graph, waiting for data" else "Speed graph, peak ${formatRate(peak)}"
+    // The line spans the whole graph from the start: a flat lead-in that real samples scroll over.
+    val drawn = leadIn(history, slots, Rate(0, 0))
 
     // Each new sample starts one step to the right and slides into place over the sample interval.
     val glide = remember { Animatable(1f) }
@@ -75,51 +76,28 @@ fun RateGraph(
         glide.animateTo(1f, tween(sampleMs.toInt(), easing = LinearEasing))
     }
     var touchX by remember { mutableStateOf<Float?>(null) }
-    val report by rememberUpdatedState(onScrub)
-    val haptics = LocalHapticFeedback.current
-    DisposableEffect(Unit) { onDispose { report(null) } }
 
     BoxWithConstraints(modifier.semantics { contentDescription = description }) {
-        val plotWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val step = plotWidth / (slots - 1).coerceAtLeast(1)
-        fun pick(x: Float) = sampleAt(x, plotWidth, slots, samples.size, (1f - glide.value) * step)
-
-        val x = touchX
-        val touched = if (x != null) pick(x) else -1
-        val scrub = if (touched >= 0) Scrub(samples[touched], samples.size - 1 - touched) else null
-        LaunchedEffect(scrub) { report(scrub) }
-
-        var lastTick by remember { mutableStateOf(-1) }
-        fun follow(at: Float) {
-            touchX = at
-            val index = pick(at)
-            // A light tick each time the finger moves onto another sample.
-            if (index >= 0 && index != lastTick) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-            lastTick = index
-        }
-        fun release() {
-            touchX = null
-            lastTick = -1
-        }
-
+        val widthPx = constraints.maxWidth.toFloat()
         Canvas(
             Modifier
                 .fillMaxSize()
+                .clipToBounds()
                 .pointerInput(ready) {
                     if (!ready) return@pointerInput
                     detectTapGestures(onPress = { at ->
-                        follow(at.x)
+                        touchX = at.x
                         tryAwaitRelease()
-                        release()
+                        touchX = null
                     })
                 }
                 .pointerInput(ready) {
                     if (!ready) return@pointerInput
                     detectHorizontalDragGestures(
-                        onDragStart = { follow(it.x) },
-                        onDragEnd = { release() },
-                        onDragCancel = { release() },
-                    ) { change, _ -> follow(change.position.x) }
+                        onDragStart = { touchX = it.x },
+                        onDragEnd = { touchX = null },
+                        onDragCancel = { touchX = null },
+                    ) { change, _ -> touchX = change.position.x }
                 },
         ) {
             val topY = 4.dp.toPx()
@@ -127,35 +105,62 @@ fun RateGraph(
             val height = (baseY - topY).coerceAtLeast(1f)
             val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
             val midY = baseY - height / 2f
-            // One dashed line at half the scale; the full-scale value is written under the graph.
-            drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, topY), Offset(size.width, topY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            drawLine(gridColor, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = 1.dp.toPx())
+            val step = size.width / (slots - 1).coerceAtLeast(1)
+            // While gliding the newest point sits just past the right edge, so it slides into view.
             val shift = (1f - glide.value) * step
-            val count = samples.size
-            if (count < slots) {
-                // Before the window fills, the stretch with no data yet is a dashed baseline, so it
-                // never looks like a link sitting idle at zero.
-                val endX = if (count == 0) plotWidth else sampleX(0, count, plotWidth, slots, shift)
-                drawLine(gridColor, Offset(0f, baseY), Offset(endX.coerceAtMost(plotWidth), baseY), strokeWidth = 1.5.dp.toPx(), pathEffect = dash)
+            // Upload is drawn last, on top of the download fill, so it stays visible.
+            drawSeries(drawn.map { it.downBps }, step, shift, easedTop, topY, baseY, downColor, fillAlpha = 0.30f)
+            drawSeries(drawn.map { it.upBps }, step, shift, easedTop, topY, baseY, upColor, fillAlpha = 0.12f)
+            touchX?.let { x ->
+                // The marker follows the line while it glides, so it sits on the sample it reports.
+                val index = sampleAt(x, size.width, slots, history.size, shift)
+                if (index < 0) return@let
+                val sx = sampleX(index, history.size, size.width, slots, shift)
+                drawLine(labelColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, baseY), strokeWidth = 1.dp.toPx())
+                val sample = history[index]
+                drawCircle(downColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.downBps, easedTop, baseY, height)))
+                drawCircle(upColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.upBps, easedTop, baseY, height)))
             }
-            if (count == 0) return@Canvas
-            clipRect(right = plotWidth) {
-                drawSeries(samples.map { it.downBps }, step, shift, easedTop, topY, baseY, downColor, fillAlpha = 0.30f, stroke = 2.25.dp.toPx())
-                // Upload is drawn last, on top of the download fill, with an outline in the panel's tone.
-                drawSeries(samples.map { it.upBps }, step, shift, easedTop, topY, baseY, upColor, fillAlpha = 0.14f, stroke = 1.5.dp.toPx(), halo = panelColor)
-            }
-
-            val ring = 1.5.dp.toPx()
-            if (touched >= 0) {
-                val sx = sampleX(touched, count, plotWidth, slots, shift)
-                drawLine(markerColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, baseY), strokeWidth = 1.dp.toPx())
-                val sample = samples[touched]
-                for ((bps, color) in listOf(sample.downBps to downColor, sample.upBps to upColor)) {
-                    val at = Offset(sx, rateY(bps, easedTop, baseY, height))
-                    drawCircle(panelColor, radius = 4.dp.toPx() + ring, center = at)
-                    drawCircle(color, radius = 4.dp.toPx(), center = at)
+        }
+        // The full-scale value sits at the top right; the baseline is zero.
+        Box(Modifier.fillMaxSize().padding(end = 2.dp), contentAlignment = Alignment.TopEnd) {
+            MonoText(axisLabel(top), color = labelColor, size = 9.sp)
+        }
+        val x = touchX
+        val glideShift = (1f - glide.value) * widthPx / (slots - 1).coerceAtLeast(1)
+        val touched = if (x != null) sampleAt(x, widthPx, slots, history.size, glideShift) else -1
+        if (x != null && touched >= 0) {
+            val index = touched
+            val sample = history[index]
+            val cardWidth = 150.dp
+            val cardPx = with(LocalDensity.current) { cardWidth.toPx() }
+            // The readout sits beside the marker, flipping sides so it never leaves the graph.
+            val left = (if (x > widthPx / 2) x - cardPx - 12f else x + 12f)
+                .coerceIn(0f, (widthPx - cardPx).coerceAtLeast(0f))
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                tonalElevation = 2.dp,
+                modifier = Modifier.width(cardWidth).offset { IntOffset(left.roundToInt(), 0) },
+            ) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ReadoutLine("↓", formatRate(sample.downBps), downColor)
+                    ReadoutLine("↑", formatRate(sample.upBps), upColor)
+                    MonoText(ageLabel(history.size - 1 - index, sampleMs), color = labelColor, size = 10.sp)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReadoutLine(arrow: String, value: String, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        MonoText(arrow, color = color, size = 12.sp)
+        MonoText(value, color = MaterialTheme.colorScheme.onSurface, size = 12.sp)
     }
 }
 
@@ -168,8 +173,6 @@ private fun DrawScope.drawSeries(
     baseY: Float,
     color: Color,
     fillAlpha: Float,
-    stroke: Float,
-    halo: Color? = null,
 ) {
     val height = (baseY - topY).coerceAtLeast(1f)
     val startX = size.width - step * (values.size - 1) + shift
@@ -191,10 +194,7 @@ private fun DrawScope.drawSeries(
         lineTo(points.first().x, baseY)
         close()
     }
-    // Each fill is strongest at the top of the scale and fades to nothing at the baseline.
-    drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), color.copy(alpha = 0f)), startY = topY, endY = baseY))
-    if (halo != null) {
-        drawPath(line, halo, style = Stroke(width = stroke + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-    drawPath(line, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    // Each fill is strongest at the top of the scale and fades towards the baseline.
+    drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), color.copy(alpha = fillAlpha * 0.15f)), startY = topY, endY = baseY))
+    drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
