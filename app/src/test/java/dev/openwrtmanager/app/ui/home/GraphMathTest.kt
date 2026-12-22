@@ -30,27 +30,41 @@ class GraphMathTest {
     }
 
     @Test
-    fun a_touch_picks_the_nearest_sample_or_nothing_before_the_data() {
-        // 60 slots across 590 px: one slot every 10 px, newest sample at the right edge.
-        assertEquals(9, sampleAt(x = 590f, width = 590f, slots = 60, count = 10))
-        assertEquals(8, sampleAt(x = 582f, width = 590f, slots = 60, count = 10))
-        // The oldest of 10 samples sits at x = 500; left of it the graph is only the flat lead-in.
-        assertEquals(0, sampleAt(x = 497f, width = 590f, slots = 60, count = 10))
-        assertEquals(-1, sampleAt(x = 400f, width = 590f, slots = 60, count = 10))
-        assertEquals(-1, sampleAt(x = 0f, width = 590f, slots = 60, count = 10))
-        assertEquals(59, sampleAt(x = 600f, width = 590f, slots = 60, count = 60))
-        assertEquals(-1, sampleAt(x = 300f, width = 590f, slots = 60, count = 0))
+    fun a_sample_enters_one_step_right_and_scrolls_at_one_speed() {
+        // 60 slots across 590 px: one step is 10 px, travelled every 2 s. A sample lands two steps
+        // right of the edge, so the line's shape only changes out of sight.
+        assertEquals(610f, timeX(t = 1_000, nowMs = 1_000, width = 590f, slots = 60, sampleMs = 2_000), 0.01f)
+        assertEquals(605f, timeX(t = 1_000, nowMs = 2_000, width = 590f, slots = 60, sampleMs = 2_000), 0.01f)
+        assertEquals(590f, timeX(t = 1_000, nowMs = 5_000, width = 590f, slots = 60, sampleMs = 2_000), 0.01f)
+        // When the next sample is late the line does not stop: it keeps moving left.
+        assertEquals(587f, timeX(t = 1_000, nowMs = 5_600, width = 590f, slots = 60, sampleMs = 2_000), 0.01f)
     }
 
     @Test
-    fun a_touch_follows_the_line_while_a_new_sample_slides_in() {
-        // Mid-glide every point sits 6 px right of its resting place, so the touch must too.
-        assertEquals(9, sampleAt(x = 596f, width = 590f, slots = 60, count = 10, shift = 6f))
-        assertEquals(8, sampleAt(x = 588f, width = 590f, slots = 60, count = 10, shift = 6f))
-        // Without the shift, x = 588 would have picked the newest sample, one step off the line.
-        assertEquals(9, sampleAt(x = 588f, width = 590f, slots = 60, count = 10))
-        assertEquals(596f, sampleX(index = 9, count = 10, width = 590f, slots = 60, shift = 6f), 0.01f)
-        assertEquals(586f, sampleX(index = 8, count = 10, width = 590f, slots = 60, shift = 6f), 0.01f)
+    fun the_timeline_keeps_one_arrival_time_per_sample() {
+        val timeline = SampleTimeline(sampleMs = 2_000)
+        assertEquals(listOf(6_000L), timeline.timesFor(count = 1, nowMs = 10_000))
+        timeline.onSample(nowMs = 10_000, count = 1)
+        // Samples taken before the graph appeared get times one interval apart.
+        assertEquals(listOf(6_000L, 8_000L, 10_000L), timeline.timesFor(count = 3, nowMs = 10_000))
+        timeline.onSample(nowMs = 12_300, count = 3)
+        assertEquals(listOf(8_000L, 10_000L, 12_300L), timeline.timesFor(count = 3, nowMs = 12_300))
+        timeline.onSample(nowMs = 14_500, count = 2)
+        assertEquals(listOf(12_300L, 14_500L), timeline.timesFor(count = 2, nowMs = 14_500))
+        timeline.reset()
+        assertEquals(emptyList<Long>(), timeline.timesFor(count = 0, nowMs = 20_000))
+    }
+
+    @Test
+    fun a_touch_picks_the_nearest_point_or_nothing_before_the_data() {
+        val xs = listOf(500f, 510f, 523f)
+        assertEquals(2, nearestIndex(x = 522f, xs = xs, step = 10f))
+        assertEquals(1, nearestIndex(x = 514f, xs = xs, step = 10f))
+        assertEquals(0, nearestIndex(x = 497f, xs = xs, step = 10f))
+        assertEquals(2, nearestIndex(x = 590f, xs = xs, step = 10f))
+        // Well left of the oldest point the graph is only the flat lead-in.
+        assertEquals(-1, nearestIndex(x = 400f, xs = xs, step = 10f))
+        assertEquals(-1, nearestIndex(x = 300f, xs = emptyList(), step = 10f))
     }
 
     @Test

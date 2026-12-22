@@ -1,7 +1,5 @@
 package dev.openwrtmanager.app.ui.home
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -22,9 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
  * the exact rates at that moment.
  */
 @Composable
-fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifier = Modifier) {
+fun RateGraph(history: List<Rate>, sampleCount: Long, slots: Int, sampleMs: Long, modifier: Modifier = Modifier) {
     val downColor = MaterialTheme.colorScheme.primary
     val upColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -66,15 +66,20 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
     val easedTop by animateFloatAsState(top.toFloat(), tween(500), label = "graph scale")
     val ready = history.isNotEmpty()
     val description = if (!ready) "Speed graph, waiting for data" else "Speed graph, peak ${formatRate(peak)}"
-    // The line spans the whole graph from the start: a flat lead-in that real samples scroll over.
-    val drawn = leadIn(history, slots, Rate(0, 0))
+    // Until the window is full the line starts with a flat lead-in at zero.
+    val leadIn = history.size < slots
 
-    // Each new sample starts one step to the right and slides into place over the sample interval.
-    val glide = remember { Animatable(1f) }
-    LaunchedEffect(history.size, history.lastOrNull()) {
-        glide.snapTo(0f)
-        glide.animateTo(1f, tween(sampleMs.toInt(), easing = LinearEasing))
+    // Each sample is placed by when it arrived and the line scrolls at one steady speed, so it never
+    // stops when a sample is late or jumps when one is early.
+    val timeline = remember { SampleTimeline(sampleMs) }
+    remember(sampleCount, history.isEmpty()) {
+        if (history.isEmpty()) timeline.reset() else timeline.onSample(nowMs(), history.size)
     }
+    var frameMs by remember { mutableLongStateOf(nowMs()) }
+    LaunchedEffect(ready) {
+        while (ready) withFrameNanos { frameMs = it / 1_000_000 }
+    }
+    val times = timeline.timesFor(history.size, frameMs)
     var touchX by remember { mutableStateOf<Float?>(null) }
 
     BoxWithConstraints(modifier.semantics { contentDescription = description }) {
@@ -109,16 +114,18 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
             drawLine(gridColor.copy(alpha = 0.35f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
             drawLine(gridColor, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = 1.dp.toPx())
             val step = size.width / (slots - 1).coerceAtLeast(1)
-            // While gliding the newest point sits just past the right edge, so it slides into view.
-            val shift = (1f - glide.value) * step
+            val xs = times.map { timeX(it, frameMs, size.width, slots, sampleMs) }
+            if (xs.isEmpty()) {
+                return@Canvas
+            }
             // Upload is drawn last, on top of the download fill, so it stays visible.
-            drawSeries(drawn.map { it.downBps }, step, shift, easedTop, topY, baseY, downColor, fillAlpha = 0.30f)
-            drawSeries(drawn.map { it.upBps }, step, shift, easedTop, topY, baseY, upColor, fillAlpha = 0.12f)
+            drawSeries(history.map { it.downBps }, xs, leadIn, step, easedTop, topY, baseY, downColor, fillAlpha = 0.30f)
+            drawSeries(history.map { it.upBps }, xs, leadIn, step, easedTop, topY, baseY, upColor, fillAlpha = 0.12f)
             touchX?.let { x ->
-                // The marker follows the line while it glides, so it sits on the sample it reports.
-                val index = sampleAt(x, size.width, slots, history.size, shift)
+                // The marker sits on the point it reports, wherever the line has scrolled to.
+                val index = nearestIndex(x, xs, step)
                 if (index < 0) return@let
-                val sx = sampleX(index, history.size, size.width, slots, shift)
+                val sx = xs[index]
                 drawLine(labelColor.copy(alpha = 0.6f), Offset(sx, topY), Offset(sx, baseY), strokeWidth = 1.dp.toPx())
                 val sample = history[index]
                 drawCircle(downColor, radius = 4.dp.toPx(), center = Offset(sx, rateY(sample.downBps, easedTop, baseY, height)))
@@ -130,8 +137,12 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
             MonoText(axisLabel(top), color = labelColor, size = 9.sp)
         }
         val x = touchX
-        val glideShift = (1f - glide.value) * widthPx / (slots - 1).coerceAtLeast(1)
-        val touched = if (x != null) sampleAt(x, widthPx, slots, history.size, glideShift) else -1
+        val touched = if (x != null) {
+            val step = widthPx / (slots - 1).coerceAtLeast(1)
+            nearestIndex(x, times.map { timeX(it, frameMs, widthPx, slots, sampleMs) }, step)
+        } else {
+            -1
+        }
         if (x != null && touched >= 0) {
             val index = touched
             val sample = history[index]
@@ -166,8 +177,9 @@ private fun ReadoutLine(arrow: String, value: String, color: Color) {
 
 private fun DrawScope.drawSeries(
     values: List<Long>,
+    xs: List<Float>,
+    leadIn: Boolean,
     step: Float,
-    shift: Float,
     scale: Float,
     topY: Float,
     baseY: Float,
@@ -175,10 +187,18 @@ private fun DrawScope.drawSeries(
     fillAlpha: Float,
 ) {
     val height = (baseY - topY).coerceAtLeast(1f)
-    val startX = size.width - step * (values.size - 1) + shift
-    val points = values.mapIndexed { index, value ->
-        Offset(startX + step * index, rateY(value, scale, baseY, height))
+    val placed = values.mapIndexed { index, value -> Offset(xs[index], rateY(value, scale, baseY, height)) }
+    val first = placed.first()
+    val last = placed.last()
+    // Left of the oldest point: a flat lead-in at zero until the window fills, then the oldest value.
+    val before = when {
+        first.x <= -step -> emptyList()
+        leadIn -> listOf(Offset(minOf(first.x - step, -step) - step, baseY), Offset(first.x - step, baseY))
+        else -> listOf(Offset(-step, first.y))
     }
+    // Right of the newest point, while the next sample is late, the line holds its last value.
+    val after = if (last.x < size.width + step) listOf(Offset(size.width + 2 * step, last.y)) else emptyList()
+    val points = before + placed + after
     val line = Path().apply {
         moveTo(points.first().x, points.first().y)
         for (i in 1 until points.size) {
@@ -198,3 +218,6 @@ private fun DrawScope.drawSeries(
     drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), color.copy(alpha = fillAlpha * 0.15f)), startY = topY, endY = baseY))
     drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
+
+/** Now, in the clock frame times use, so a sample's landing and each frame compare directly. */
+private fun nowMs(): Long = System.nanoTime() / 1_000_000

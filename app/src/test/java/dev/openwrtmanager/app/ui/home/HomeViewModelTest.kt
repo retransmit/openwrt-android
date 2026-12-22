@@ -112,6 +112,24 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun every_sample_is_counted_even_when_the_rate_repeats() = runTest(dispatcher) {
+        addProfile()
+        val vm = start()
+        runCurrent()
+        repeat(70) { i ->
+            counters(10_000L * (i + 1), 0)
+            advanceTimeBy(2_000)
+            runCurrent()
+        }
+        // The window is full and every rate is the same, yet each sample still counts.
+        val before = vm.ui.value.sampleCount
+        counters(10_000L * 71, 0)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(before + 1, vm.ui.value.sampleCount)
+    }
+
+    @Test
     fun response_time_is_the_time_one_poll_takes() = runTest(dispatcher) {
         addProfile()
         counters(1_000, 500)
