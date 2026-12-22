@@ -33,30 +33,6 @@ fun axisLabel(bps: Long): String {
 }
 
 /**
- * Which sample a touch at [x] points at, for a graph [width] wide with [slots] positions and
- * [count] samples, the newest at the right edge. [shift] is how far right every point sits while a
- * new sample slides in. -1 when the touch is on the flat lead-in left of the oldest sample, or
- * there are no samples.
- */
-fun sampleAt(x: Float, width: Float, slots: Int, count: Int, shift: Float = 0f): Int {
-    if (count <= 0) return -1
-    val step = width / (slots - 1).coerceAtLeast(1)
-    val back = ((width + shift - x) / step).roundToInt()
-    if (back > count - 1) return -1
-    return (count - 1 - back).coerceIn(0, count - 1)
-}
-
-/** Where sample [index] of [count] is drawn across the graph, including the glide's [shift]. */
-fun sampleX(index: Int, count: Int, width: Float, slots: Int, shift: Float = 0f): Float {
-    val step = width / (slots - 1).coerceAtLeast(1)
-    return width - step * (count - 1 - index) + shift
-}
-
-/** The samples as drawn: zeros in front until the window is full, so the line spans the graph. */
-fun <T> leadIn(samples: List<T>, slots: Int, zero: T): List<T> =
-    if (samples.size >= slots) samples.takeLast(slots) else List(slots - samples.size) { zero } + samples
-
-/**
  * Where a rate sits in the graph: both download and upload rise from the baseline at [baseY] on
  * one shared [scale], never past the top of the graph [height] above it.
  */
@@ -76,18 +52,45 @@ fun ageLabel(samplesBack: Int, sampleMs: Long): String {
 }
 
 /**
- * Where the glide restarts when a new sample lands while it is at [current] (1 = settled). The
- * samples move one place left, so starting a full step back keeps every point where it was. The
- * line never trails more than two steps behind.
+ * Where a sample that arrived at [t] is drawn at time [nowMs]. It lands two steps right of the edge,
+ * out of sight, and every point moves left at one steady speed, a step per [sampleMs], so the line
+ * never stops or jumps, however unevenly samples arrive.
  */
-fun glideStart(current: Float): Float = (current - 1f).coerceAtLeast(-1f)
+fun timeX(t: Long, nowMs: Long, width: Float, slots: Int, sampleMs: Long): Float {
+    val step = width / (slots - 1).coerceAtLeast(1)
+    return width + 2 * step - (nowMs - t) * step / sampleMs
+}
 
-/** How long the glide from [start] to settled takes, at one step per [intervalMs]. */
-fun glideMs(start: Float, intervalMs: Float): Int = ((1f - start) * intervalMs).roundToInt()
+/** The sample nearest a touch at [x] among points drawn at [xs]; -1 on the lead-in before the oldest. */
+fun nearestIndex(x: Float, xs: List<Float>, step: Float): Int {
+    if (xs.isEmpty() || x < xs.first() - step / 2f) return -1
+    return xs.indices.minBy { kotlin.math.abs(xs[it] - x) }
+}
 
-/**
- * The time between samples as the graph paces itself: a running average of the [measured] gaps,
- * kept between three quarters of and twice the nominal [sampleMs], so a stall or burst barely moves it.
- */
-fun smoothInterval(previous: Float, measured: Float, sampleMs: Long): Float =
-    (previous * 0.7f + measured * 0.3f).coerceIn(sampleMs * 0.75f, sampleMs * 2f)
+/** When each sample on the graph arrived, so the line can be placed by time instead of by count. */
+class SampleTimeline(private val sampleMs: Long) {
+    private val times = ArrayDeque<Long>()
+
+    /** A sample arrived at [nowMs]; the history now holds [count] samples. */
+    fun onSample(nowMs: Long, count: Int) {
+        times.addLast(nowMs)
+        while (times.size > count) times.removeFirst()
+    }
+
+    fun reset() = times.clear()
+
+    /**
+     * One time per sample, oldest first. Samples taken before the graph appeared get times one
+     * interval apart; with none known, the newest rests at the right edge.
+     */
+    fun timesFor(count: Int, nowMs: Long): List<Long> {
+        val known = times.toList().takeLast(count)
+        val missing = count - known.size
+        if (missing <= 0) return known
+        if (known.isEmpty()) {
+            val newest = nowMs - 2 * sampleMs
+            return List(count) { newest - (count - 1 - it) * sampleMs }
+        }
+        return List(missing) { known.first() - (missing - it) * sampleMs } + known
+    }
+}
