@@ -70,4 +70,28 @@ class GraphMathTest {
         assertEquals("1 min 10 s ago", ageLabel(samplesBack = 35, sampleMs = 2_000))
         assertEquals("2 min ago", ageLabel(samplesBack = 60, sampleMs = 2_000))
     }
+
+    @Test
+    fun a_new_sample_keeps_the_line_where_it_was() {
+        // A finished glide starts the next one a full step back, so nothing jumps.
+        assertEquals(0f, glideStart(1f), 0.0001f)
+        // An early sample keeps the part of the step not yet travelled.
+        assertEquals(-0.2f, glideStart(0.8f), 0.0001f)
+        // Falling more than two steps behind is capped, so the line never lags far.
+        assertEquals(-1f, glideStart(-0.5f), 0.0001f)
+    }
+
+    @Test
+    fun the_glide_moves_at_the_pace_samples_arrive() {
+        assertEquals(2_300, glideMs(start = 0f, intervalMs = 2_300f))
+        assertEquals(2_760, glideMs(start = -0.2f, intervalMs = 2_300f))
+    }
+
+    @Test
+    fun the_arrival_pace_is_smoothed_and_kept_in_range() {
+        assertEquals(2_120f, smoothInterval(previous = 2_000f, measured = 2_400f, sampleMs = 2_000), 0.5f)
+        // A long stall or a burst does not throw the pace off.
+        assertEquals(4_000f, smoothInterval(previous = 4_000f, measured = 30_000f, sampleMs = 2_000), 0.5f)
+        assertEquals(1_500f, smoothInterval(previous = 1_500f, measured = 100f, sampleMs = 2_000), 0.5f)
+    }
 }

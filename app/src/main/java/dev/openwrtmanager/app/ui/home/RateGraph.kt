@@ -1,5 +1,6 @@
 package dev.openwrtmanager.app.ui.home
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,7 +59,7 @@ import kotlin.math.roundToInt
  * the exact rates at that moment.
  */
 @Composable
-fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifier = Modifier) {
+fun RateGraph(history: List<Rate>, sampleCount: Long, slots: Int, sampleMs: Long, modifier: Modifier = Modifier) {
     val downColor = MaterialTheme.colorScheme.primary
     val upColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -69,11 +72,23 @@ fun RateGraph(history: List<Rate>, slots: Int, sampleMs: Long, modifier: Modifie
     // The line spans the whole graph from the start: a flat lead-in that real samples scroll over.
     val drawn = leadIn(history, slots, Rate(0, 0))
 
-    // Each new sample starts one step to the right and slides into place over the sample interval.
+    // Each new sample starts one step to the right and slides into place. The slide keeps the line
+    // where it was and runs at the pace samples really arrive, so it never stops and starts.
     val glide = remember { Animatable(1f) }
-    LaunchedEffect(history.size, history.lastOrNull()) {
-        glide.snapTo(0f)
-        glide.animateTo(1f, tween(sampleMs.toInt(), easing = LinearEasing))
+    var lastArrival by remember { mutableLongStateOf(0L) }
+    var pace by remember { mutableFloatStateOf(sampleMs.toFloat()) }
+    LaunchedEffect(sampleCount) {
+        if (history.isEmpty()) {
+            glide.snapTo(1f)
+            lastArrival = 0L
+            return@LaunchedEffect
+        }
+        val now = SystemClock.uptimeMillis()
+        if (lastArrival > 0L) pace = smoothInterval(pace, (now - lastArrival).toFloat(), sampleMs)
+        lastArrival = now
+        val start = glideStart(glide.value)
+        glide.snapTo(start)
+        glide.animateTo(1f, tween(glideMs(start, pace), easing = LinearEasing))
     }
     var touchX by remember { mutableStateOf<Float?>(null) }
 
@@ -176,9 +191,12 @@ private fun DrawScope.drawSeries(
 ) {
     val height = (baseY - topY).coerceAtLeast(1f)
     val startX = size.width - step * (values.size - 1) + shift
-    val points = values.mapIndexed { index, value ->
+    val placed = values.mapIndexed { index, value ->
         Offset(startX + step * index, rateY(value, scale, baseY, height))
     }
+    // While the line slides right, the oldest value carries on flat to the left edge.
+    val first = placed.first()
+    val points = if (first.x > 0f) listOf(Offset(-step, first.y)) + placed else placed
     val line = Path().apply {
         moveTo(points.first().x, points.first().y)
         for (i in 1 until points.size) {

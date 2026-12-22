@@ -74,3 +74,20 @@ fun ageLabel(samplesBack: Int, sampleMs: Long): String {
     val rest = seconds % 60
     return if (rest == 0L) "$minutes min ago" else "$minutes min $rest s ago"
 }
+
+/**
+ * Where the glide restarts when a new sample lands while it is at [current] (1 = settled). The
+ * samples move one place left, so starting a full step back keeps every point where it was. The
+ * line never trails more than two steps behind.
+ */
+fun glideStart(current: Float): Float = (current - 1f).coerceAtLeast(-1f)
+
+/** How long the glide from [start] to settled takes, at one step per [intervalMs]. */
+fun glideMs(start: Float, intervalMs: Float): Int = ((1f - start) * intervalMs).roundToInt()
+
+/**
+ * The time between samples as the graph paces itself: a running average of the [measured] gaps,
+ * kept between three quarters of and twice the nominal [sampleMs], so a stall or burst barely moves it.
+ */
+fun smoothInterval(previous: Float, measured: Float, sampleMs: Long): Float =
+    (previous * 0.7f + measured * 0.3f).coerceIn(sampleMs * 0.75f, sampleMs * 2f)

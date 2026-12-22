@@ -198,7 +198,7 @@ fun HomeContent(
                         modifier = Modifier.alpha(if (stale) 0.55f else 1f),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (ui.uplinkPresent) SpeedCard(ui.rate, ui.history) else NoUplinkCard()
+                        if (ui.uplinkPresent) SpeedCard(ui.rate, ui.history, ui.sampleCount) else NoUplinkCard()
                         StatsGrid(ui)
                         WifiCard(ui.wifi, onShowQr)
                         ui.system?.let { SystemFooter(it) }
@@ -231,7 +231,7 @@ private fun rateParts(bps: Long): Pair<String, String> = formatRate(bps).let { i
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SpeedCard(rate: Rate?, history: List<Rate>) {
+private fun SpeedCard(rate: Rate?, history: List<Rate>, sampleCount: Long) {
     SectionCard(
         label = "Internet",
         trailing = { LiveMarker() },
@@ -244,7 +244,7 @@ private fun SpeedCard(rate: Rate?, history: List<Rate>) {
             SpeedFigure(Icons.Default.ArrowDownward, "Download", rate?.downBps, MaterialTheme.colorScheme.primary)
             SpeedFigure(Icons.Default.ArrowUpward, "Upload", rate?.upBps, MaterialTheme.colorScheme.tertiary)
         }
-        RateGraph(history, slots = GRAPH_SLOTS, sampleMs = GRAPH_SAMPLE_MS, modifier = Modifier.fillMaxWidth().height(128.dp))
+        RateGraph(history, sampleCount, slots = GRAPH_SLOTS, sampleMs = GRAPH_SAMPLE_MS, modifier = Modifier.fillMaxWidth().height(128.dp))
     }
 }
 

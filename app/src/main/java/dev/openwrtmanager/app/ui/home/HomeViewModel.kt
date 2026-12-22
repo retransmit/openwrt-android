@@ -59,6 +59,8 @@ data class HomeUi(
     val uplinkPresent: Boolean = false,
     val rate: Rate? = null,
     val history: List<Rate> = emptyList(),
+    /** Counts every sample taken, so the graph moves on even when a rate repeats. */
+    val sampleCount: Long = 0,
     val wifi: List<WifiRow> = emptyList(),
     val clientTotal: Int? = null,
     val system: SystemInfo? = null,
@@ -207,7 +209,7 @@ class HomeViewModel @Inject constructor(
         val counters = soft { router.counters(device) } ?: return
         if (clean && !slowInFlight && slowRuns == runsBefore) noteResponse(time.nowMillis() - started)
         val rate = sampler.sample(counters, time.nowMillis()) ?: return
-        _ui.update { it.copy(rate = rate, history = (it.history + rate).takeLast(HISTORY_SIZE)) }
+        _ui.update { it.copy(rate = rate, history = (it.history + rate).takeLast(HISTORY_SIZE), sampleCount = it.sampleCount + 1) }
     }
 
     private fun noteResponse(ms: Long) {
