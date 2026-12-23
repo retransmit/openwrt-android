@@ -100,8 +100,11 @@ class FakeClientsGateway(
         return internet
     }
 
-    override suspend fun testInternet(gateway: String?, throughLan: Boolean): dev.openwrtmanager.app.router.InternetCheck {
+    val ipv6Tests = mutableListOf<Boolean>()
+
+    override suspend fun testInternet(gateway: String?, throughLan: Boolean, ipv6: Boolean): dev.openwrtmanager.app.router.InternetCheck {
         internetTests += gateway to throughLan
+        ipv6Tests += ipv6
         return internetCheck ?: throw IllegalStateException("no check set")
     }
 

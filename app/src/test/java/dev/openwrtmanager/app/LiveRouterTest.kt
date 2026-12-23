@@ -243,7 +243,7 @@ class LiveRouterTest {
                         "lan=${link.throughLan} device=${link.device} gateway=${link.gateway} dns=${link.dns} ipv6=${link.ipv6 != null}",
                 )
                 val started = System.currentTimeMillis()
-                val check = gateway.testInternet(link.gateway, link.throughLan)
+                val check = gateway.testInternet(link.gateway, link.throughLan, link.hasIpv6)
                 println("LIVE test on $host (${System.currentTimeMillis() - started} ms): ${check.verdict}")
                 listOfNotNull(check.gateway, check.internet, check.names).forEach { println("LIVE   ${it.tool} ${it.target}: ${it.summary}") }
             } finally {

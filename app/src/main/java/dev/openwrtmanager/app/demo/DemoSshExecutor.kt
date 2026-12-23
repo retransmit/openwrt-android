@@ -78,7 +78,7 @@ internal val DEMO_ANSWERS: List<DemoAnswer> = listOf(
     exact(logCommand(LogKind.SYSTEM)) { DemoData.systemLog(it) },
     exact(logCommand(LogKind.KERNEL)) { DemoData.kernelLog() },
     DemoAnswer { sent, _ -> listOf("radio0", "radio1").firstOrNull { sent == channelScanCommand(it) }?.let(DemoData::channelScan) },
-    pattern(Regex("""ping -c 4 -W 2 '([A-Za-z0-9.:-]+)' 2>&1""")) { m, _ -> DemoData.ping(m.groupValues[1]) },
+    pattern(Regex("""ping (?:-6 )?-c 4 -W 2 '([A-Za-z0-9.:-]+)' 2>&1""")) { m, _ -> DemoData.ping(m.groupValues[1]) },
     pattern(Regex("""traceroute -n -q 1 -w 2 -m 20 '([A-Za-z0-9.:-]+)' 2>&1""")) { m, _ -> DemoData.traceroute(m.groupValues[1]) },
     pattern(Regex("""nslookup '([A-Za-z0-9.:-]+)' 2>&1""")) { m, _ -> DemoData.lookup(m.groupValues[1]) },
 )

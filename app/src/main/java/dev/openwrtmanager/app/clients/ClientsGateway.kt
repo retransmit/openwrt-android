@@ -41,7 +41,7 @@ interface ClientsGateway {
     suspend fun internet(): dev.openwrtmanager.app.router.InternetLink?
 
     /** Pings [gateway] and the internet and looks up a name, all from the router. Reads only. */
-    suspend fun testInternet(gateway: String?, throughLan: Boolean): dev.openwrtmanager.app.router.InternetCheck
+    suspend fun testInternet(gateway: String?, throughLan: Boolean, ipv6: Boolean): dev.openwrtmanager.app.router.InternetCheck
 }
 
 fun interface ClientsGatewayProvider {
@@ -82,13 +82,14 @@ class SshClientsGateway(private val ssh: SshExecutor) : ClientsGateway {
 
     override suspend fun internet(): dev.openwrtmanager.app.router.InternetLink? = router.internetLink()
 
-    override suspend fun testInternet(gateway: String?, throughLan: Boolean): dev.openwrtmanager.app.router.InternetCheck {
+    override suspend fun testInternet(gateway: String?, throughLan: Boolean, ipv6: Boolean): dev.openwrtmanager.app.router.InternetCheck {
         val diag = dev.openwrtmanager.app.admin.SshDiagnosticsGateway(ssh)
         val tool = dev.openwrtmanager.app.admin.DiagTool.PING
         val toGateway = gateway?.let { diag.run(tool, it) }
         val internet = diag.run(tool, dev.openwrtmanager.app.router.InternetTest.INTERNET_TARGET)!!
         val names = diag.run(dev.openwrtmanager.app.admin.DiagTool.LOOKUP, dev.openwrtmanager.app.router.InternetTest.NAME_TARGET)!!
-        return dev.openwrtmanager.app.router.InternetTest.verdict(toGateway, internet, names, throughLan)
+        val v6 = if (ipv6) diag.run(tool, dev.openwrtmanager.app.router.InternetTest.IPV6_TARGET) else null
+        return dev.openwrtmanager.app.router.InternetTest.verdict(toGateway, internet, names, throughLan, v6)
     }
 
     override suspend fun wake(mac: String, device: String): WakeResult {
