@@ -200,7 +200,6 @@ Known limits right now:
 - VLAN features need a DSA switch. Older swconfig devices keep the separate-bridge layout and the VLAN screens are hidden.
 - "Add a network from my router" has been tested in code but not yet on a real access point.
 - Each device is managed on its own. There is no "apply to all my access points" yet.
-- IPv6-only internet links are not detected as the uplink.
 - Firmware upgrades are out of scope.
 - This is a pre-release: blocking a device, port forwards, restoring a backup, installing packages and changing the root password have so far only been checked on test setups.
 
