@@ -197,6 +197,8 @@ internal object DemoData {
         }
     }
 
+    private val DEMO_RATES = listOf(866_700, 585_000, 144_400, 72_200)
+
     fun assoclist(ifname: String, c: DemoClock): String? {
         if (APS.none { it.ifname == ifname }) return null
         return obj {
@@ -205,6 +207,9 @@ internal object DemoData {
                     add(buildJsonObject {
                         put("mac", d.mac.uppercase()); put("signal", d.signal); put("signal_avg", d.signal - 1); put("noise", -95)
                         put("inactive", 200 + i * 90); put("connected_time", 3_600 + i * 1_700 + c.elapsedMs / 1000); put("authorized", true)
+                        val down = DEMO_RATES[i % DEMO_RATES.size]
+                        put("tx", buildJsonObject { put("rate", down); put("mhz", 80) })
+                        put("rx", buildJsonObject { put("rate", down / 2); put("mhz", 80) })
                     })
                 }
             })

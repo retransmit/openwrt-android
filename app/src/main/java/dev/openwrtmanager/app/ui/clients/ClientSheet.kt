@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +53,7 @@ import dev.openwrtmanager.app.clients.ClientLink
 import dev.openwrtmanager.app.clients.DataUsage
 import dev.openwrtmanager.app.clients.PauseLength
 import dev.openwrtmanager.app.clients.Reservations
+import dev.openwrtmanager.app.clients.linkSpeedText
 import dev.openwrtmanager.app.ui.kit.BannerCard
 import dev.openwrtmanager.app.ui.kit.BannerTone
 import dev.openwrtmanager.app.ui.kit.ChipTone
@@ -107,7 +107,7 @@ internal fun ClientSheet(
                 IconBadge(
                     when {
                         client.blocked -> Icons.Default.Block
-                        client.link == ClientLink.WIFI -> Icons.Default.Wifi
+                        client.link == ClientLink.WIFI -> signalIcon(client.signal)
                         else -> Icons.Outlined.Lan
                     },
                 )
@@ -131,6 +131,10 @@ internal fun ClientSheet(
 
             SectionCard(contentPadding = false) {
                 DetailRow("Connection", linkText(client))
+                linkSpeedText(client.downKbps, client.upKbps)?.let {
+                    RowDivider()
+                    DetailRow("Link speed", it)
+                }
                 client.ip?.let { ip ->
                     RowDivider()
                     CopyableDetailRow(

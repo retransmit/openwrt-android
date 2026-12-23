@@ -30,13 +30,22 @@ class ClientSourcesTest {
     fun assoclist_reads_signal_and_time() {
         assertEquals(
             listOf(
-                Association("EA:D5:C5:AA:00:02", "phy1-ap0", -37, 1280),
-                Association("02:00:00:AA:00:0D", "phy1-ap0", -71, 60),
+                Association("EA:D5:C5:AA:00:02", "phy1-ap0", -37, 1280, downKbps = 866700, upKbps = 433300),
+                Association("02:00:00:AA:00:0D", "phy1-ap0", -71, 60, downKbps = 6000, upKbps = null),
             ),
             parseAssoclist(Fixtures.read("assoclist_phy1-ap0.json"), "phy1-ap0"),
         )
         assertEquals(emptyList<Association>(), parseAssoclist("""{"results":[]}""", "phy0-ap0"))
         assertEquals(emptyList<Association>(), parseAssoclist("not json", "phy0-ap0"))
+    }
+
+    @Test
+    fun link_speed_reads_as_down_and_up_in_mbps() {
+        assertEquals("867 Mbps down, 433 Mbps up", linkSpeedText(866700, 433300))
+        assertEquals("6 Mbps down", linkSpeedText(6000, null))
+        assertEquals("72 Mbps up", linkSpeedText(null, 72200))
+        assertEquals(null, linkSpeedText(null, null))
+        assertEquals("2.4 Gbps down, 1.2 Gbps up", linkSpeedText(2402000, 1201000))
     }
 
     @Test

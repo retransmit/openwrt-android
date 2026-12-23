@@ -19,8 +19,12 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.NetworkWifi1Bar
+import androidx.compose.material.icons.filled.NetworkWifi2Bar
+import androidx.compose.material.icons.filled.NetworkWifi3Bar
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SignalWifi4Bar
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Lan
@@ -52,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -312,7 +317,7 @@ private fun ClientRow(client: Client, usage: Usage?, onClick: () -> Unit) {
                 client.signal >= -67 -> extra.online
                 else -> extra.warning
             }
-            Triple(Icons.Default.Wifi, sigTint, extra.accentTint)
+            Triple(signalIcon(client.signal), sigTint, extra.accentTint)
         }
         else -> Triple(Icons.Outlined.Lan, scheme.primary, extra.accentTint)
     }
@@ -367,6 +372,15 @@ internal fun linkText(client: Client): String = when (client.link) {
     ClientLink.WIFI -> listOfNotNull(client.ssid, client.band?.label(), client.signal?.let { "${signalWord(it)} ($it dBm)" }).joinToString(", ")
     ClientLink.WIRED -> "Wired or via another access point"
     ClientLink.OFFLINE -> "Not connected now"
+}
+
+/** Wi-Fi bars on the same steps as [signalWord]: four for Excellent down to one for Weak. */
+internal fun signalIcon(dbm: Int?): ImageVector = when {
+    dbm == null -> Icons.Default.Wifi
+    dbm >= -55 -> Icons.Default.SignalWifi4Bar
+    dbm >= -67 -> Icons.Default.NetworkWifi3Bar
+    dbm >= -75 -> Icons.Default.NetworkWifi2Bar
+    else -> Icons.Default.NetworkWifi1Bar
 }
 
 internal fun signalWord(dbm: Int): String = when {

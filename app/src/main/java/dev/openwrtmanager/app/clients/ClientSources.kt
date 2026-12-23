@@ -17,7 +17,27 @@ import kotlinx.serialization.json.longOrNull
 /** An unexpired DHCP lease. [name] is null when the device sent none (`*`). [expiresAt] 0 means never. */
 data class Lease(val mac: String, val ip: String, val name: String?, val expiresAt: Long)
 
-data class Association(val mac: String, val ifname: String, val signal: Int?, val connectedSeconds: Long?)
+/** [downKbps] is the rate the router sends to the device at, [upKbps] the rate it hears the device at. */
+data class Association(
+    val mac: String,
+    val ifname: String,
+    val signal: Int?,
+    val connectedSeconds: Long?,
+    val downKbps: Int? = null,
+    val upKbps: Int? = null,
+)
+
+/** iwinfo gives each direction's last rate in kbit/s; a 0 means it has not measured one yet. */
+private fun rateOf(station: JsonObject, direction: String): Int? =
+    ((station[direction] as? JsonObject)?.get("rate") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+
+/** "867 Mbps down, 433 Mbps up"; null when the router reports neither direction. */
+fun linkSpeedText(downKbps: Int?, upKbps: Int?): String? {
+    fun rate(kbps: Int) = if (kbps >= 1_000_000) String.format(java.util.Locale.US, "%.1f Gbps", kbps / 1_000_000.0)
+    else "${(kbps + 500) / 1000} Mbps"
+    return listOfNotNull(downKbps?.let { "${rate(it)} down" }, upKbps?.let { "${rate(it)} up" })
+        .takeIf { it.isNotEmpty() }?.joinToString(", ")
+}
 
 /** A device the router exchanged packets with recently, on [device]. */
 data class Neighbour(val ip: String, val device: String, val mac: String)
@@ -64,6 +84,8 @@ fun parseAssoclist(text: String, ifname: String): List<Association> = try {
             ifname,
             (station["signal"] as? JsonPrimitive)?.intOrNull,
             (station["connected_time"] as? JsonPrimitive)?.longOrNull,
+            downKbps = rateOf(station, "tx"),
+            upKbps = rateOf(station, "rx"),
         )
     }
 } catch (e: IllegalArgumentException) {

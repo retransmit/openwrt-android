@@ -8,13 +8,17 @@
 			"inactive": 120,
 			"connected_time": 1280,
 			"thr": 0,
-			"authorized": true
+			"authorized": true,
+			"rx": { "rate": 433300, "mhz": 80, "mcs": 9, "nss": 1, "vht": true },
+			"tx": { "rate": 866700, "mhz": 80, "mcs": 9, "nss": 2, "vht": true }
 		},
 		{
 			"mac": "02:00:00:AA:00:0D",
 			"signal": -71,
 			"inactive": 3750,
-			"connected_time": 60
+			"connected_time": 60,
+			"rx": { "rate": 0 },
+			"tx": { "rate": 6000 }
 		}
 	]
 }
