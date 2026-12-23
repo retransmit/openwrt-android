@@ -104,7 +104,7 @@ class NetworkExtrasViewModel @Inject constructor(
         setTest(InternetTestState.Running)
         viewModelScope.launch {
             val next = try {
-                InternetTestState.Done(gateway.testInternet(link.gateway, link.throughLan))
+                InternetTestState.Done(gateway.testInternet(link.gateway, link.throughLan, link.hasIpv6))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

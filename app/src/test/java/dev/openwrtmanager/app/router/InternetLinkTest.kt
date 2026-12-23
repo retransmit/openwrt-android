@@ -81,6 +81,48 @@ class InternetLinkTest {
         assertEquals("PPPoE", protoLabel(link.proto))
     }
 
+    @Test
+    fun the_delegated_prefix_comes_from_the_wan6_sibling() = runTest {
+        fake.respond(
+            CMD_IFACES,
+            """{"interface":[
+              {"interface":"wan","up":true,"proto":"dhcp","l3_device":"eth1",
+               "ipv4-address":[{"address":"203.0.113.7","mask":24}],
+               "route":[{"target":"0.0.0.0","mask":0,"nexthop":"203.0.113.1"}]},
+              {"interface":"wan6","up":true,"proto":"dhcpv6","l3_device":"eth1",
+               "ipv6-address":[{"address":"2001:db8::7","mask":128}],
+               "ipv6-prefix":[{"address":"2001:db8:42::","mask":56}]}
+            ]}""",
+        )
+        val link = client.internetLink()!!
+        assertEquals("2001:db8:42::/56", link.ipv6Prefix)
+        assertTrue(link.hasIpv6)
+    }
+
+    @Test
+    fun a_prefix_alone_still_counts_as_ipv6() = runTest {
+        fake.respond(
+            CMD_IFACES,
+            """{"interface":[
+              {"interface":"wan","up":true,"proto":"dhcp","l3_device":"eth1",
+               "route":[{"target":"0.0.0.0","mask":0,"nexthop":"203.0.113.1"}],
+               "ipv6-prefix":[{"address":"2001:db8:9::","mask":60}]}
+            ]}""",
+        )
+        val link = client.internetLink()!!
+        assertNull(link.ipv6)
+        assertEquals("2001:db8:9::/60", link.ipv6Prefix)
+        assertTrue(link.hasIpv6)
+    }
+
+    @Test
+    fun a_link_without_ipv6_says_so() = runTest {
+        val link = client.internetLink()!!
+        assertNull(link.ipv6)
+        assertNull(link.ipv6Prefix)
+        assertFalse(link.hasIpv6)
+    }
+
     private fun ping(target: String, ok: Boolean) = DiagResult(DiagTool.PING, target, ok, "", "")
     private fun lookup(ok: Boolean) = DiagResult(DiagTool.LOOKUP, InternetTest.NAME_TARGET, ok, "", "")
 
@@ -89,6 +131,37 @@ class InternetLinkTest {
         val check = InternetTest.verdict(ping("192.168.1.1", true), ping("1.1.1.1", true), lookup(true), throughLan = false)
         assertTrue(check.ok)
         assertEquals("The internet works.", check.verdict)
+    }
+
+    @Test
+    fun ipv6_working_is_said_alongside() {
+        val check = InternetTest.verdict(
+            ping("192.168.1.1", true), ping("1.1.1.1", true), lookup(true), throughLan = false,
+            ipv6 = ping(InternetTest.IPV6_TARGET, true),
+        )
+        assertTrue(check.ok)
+        assertEquals("The internet works, over both IPv4 and IPv6.", check.verdict)
+    }
+
+    @Test
+    fun ipv6_failing_alone_is_named_but_the_internet_still_works() {
+        val check = InternetTest.verdict(
+            ping("192.168.1.1", true), ping("1.1.1.1", true), lookup(true), throughLan = false,
+            ipv6 = ping(InternetTest.IPV6_TARGET, false),
+        )
+        assertTrue(check.ok)
+        assertEquals("The internet works over IPv4, but IPv6 does not get through.", check.verdict)
+        assertFalse(check.ipv6!!.ok)
+    }
+
+    @Test
+    fun an_ipv4_problem_still_leads_when_ipv6_was_tested() {
+        val check = InternetTest.verdict(
+            ping("192.168.1.1", true), ping("1.1.1.1", false), lookup(false), throughLan = false,
+            ipv6 = ping(InternetTest.IPV6_TARGET, false),
+        )
+        assertFalse(check.ok)
+        assertTrue("modem or your provider" in check.verdict)
     }
 
     @Test

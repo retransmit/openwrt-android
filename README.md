@@ -56,7 +56,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - On an access point, "Add a network from my router" reads the router's guest and IoT networks and puts the same Wi-Fi names on the same VLANs, tagged on the uplink port. The router keeps doing DHCP and the firewall.
 
 **Network**
-- How the device reaches the internet (DHCP, static or PPPoE, with its address, gateway and DNS), and a connection test run from the router that says whether the gateway, the internet or name lookups are the problem.
+- How the device reaches the internet (DHCP, static or PPPoE, with its address, gateway, DNS, IPv6 address and the IPv6 prefix your provider hands out), and a connection test run from the router that says whether the gateway, the internet or name lookups are the problem, and whether IPv6 gets through.
 - Interfaces with their state, addresses, traffic and uptime.
 - DHCP pools: change the range and lease time of each network.
 - Address reservations: give a device the same address every time.

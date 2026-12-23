@@ -48,6 +48,7 @@ internal data class InterfaceDto(
     val route: List<RouteDto> = emptyList(),
     @SerialName("ipv4-address") val ipv4: List<AddressDto> = emptyList(),
     @SerialName("ipv6-address") val ipv6: List<AddressDto> = emptyList(),
+    @SerialName("ipv6-prefix") val ipv6Prefix: List<AddressDto> = emptyList(),
     @SerialName("dns-server") val dnsServer: List<String> = emptyList(),
 )
 

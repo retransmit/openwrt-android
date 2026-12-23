@@ -50,7 +50,7 @@ class DemoWalkTest {
         val usage = step("usage") { clients.usage() }
         val clock = step("clock") { clients.clock() }
         val internet = step("internet") { clients.internet() }
-        val check = step("testInternet") { clients.testInternet(internet?.gateway, internet?.throughLan ?: false) }
+        val check = step("testInternet") { clients.testInternet(internet?.gateway, internet?.throughLan ?: false, internet?.hasIpv6 ?: false) }
 
         val wifiGateway = SshWifiGateway(rec)
         val wifi = step("wifi") { wifiGateway.wifi() }

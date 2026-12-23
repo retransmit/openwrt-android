@@ -358,10 +358,13 @@ internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit) {
                     link.gateway?.let { "Gateway  $it" },
                     link.dns.takeIf { it.isNotEmpty() }?.let { "DNS      ${it.joinToString(", ")}" },
                     link.ipv6?.let { "IPv6     $it" },
+                    link.ipv6Prefix?.let { "Prefix   $it" },
+                    // An access point gets IPv6 from the main router, so saying "not available" there would mislead.
+                    "IPv6     Not available".takeIf { !link.hasIpv6 && !link.throughLan && link.up },
                     link.uptimeSeconds?.let { "Up for   ${duration(it)}" },
                 )
                 if (details.isNotEmpty()) {
-                    MonoText(details.joinToString("\n"), color = MaterialTheme.colorScheme.onSurfaceVariant, size = 12.sp, maxLines = 6)
+                    MonoText(details.joinToString("\n"), color = MaterialTheme.colorScheme.onSurfaceVariant, size = 12.sp, maxLines = 8)
                 }
                 InternetTestResult(state.test)
                 OutlinedButton(onClick = onTest, enabled = state.test != InternetTestState.Running) {
@@ -381,7 +384,7 @@ private fun internetSubtitle(link: dev.openwrtmanager.app.router.InternetLink): 
 private fun InternetTestResult(test: InternetTestState) {
     when (test) {
         InternetTestState.Idle -> Text(
-            "The test pings the gateway and 1.1.1.1 and looks up a name, all from the router. It changes nothing.",
+            "The test pings the gateway and 1.1.1.1, and over IPv6 when the router has it, then looks up a name, all from the router. It changes nothing.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -405,6 +408,7 @@ private fun InternetTestResult(test: InternetTestState) {
                 check.gateway?.let { "Gateway ${it.target}" to it },
                 "Internet ${check.internet.target}" to check.internet,
                 "Lookup ${check.names.target}" to check.names,
+                check.ipv6?.let { "IPv6 ${it.target}" to it },
             ).forEach { (label, result) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TagChip(if (result.ok) "OK" else "Failed", tone = if (result.ok) ChipTone.OK else ChipTone.ERROR)

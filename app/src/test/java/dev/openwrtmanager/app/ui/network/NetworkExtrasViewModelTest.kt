@@ -118,8 +118,19 @@ class NetworkExtrasViewModelTest {
         val vm = viewModel()
         vm.testInternet()
         assertEquals(listOf<Pair<String?, Boolean>>("192.168.0.1" to false), gateway.internetTests)
+        assertEquals(listOf(false), gateway.ipv6Tests)
         val done = ready(vm).test as InternetTestState.Done
         assertTrue(done.check.ok)
+    }
+
+    @Test
+    fun a_link_with_ipv6_also_tests_ipv6() {
+        gateway.internet = link.copy(ipv6Prefix = "2001:db8:42::/56")
+        val dummy = dev.openwrtmanager.app.admin.DiagResult(dev.openwrtmanager.app.admin.DiagTool.PING, "1.1.1.1", true, "ok", "")
+        gateway.internetCheck = dev.openwrtmanager.app.router.InternetTest.verdict(dummy, dummy, dummy.copy(tool = dev.openwrtmanager.app.admin.DiagTool.LOOKUP), false)
+        val vm = viewModel()
+        vm.testInternet()
+        assertEquals(listOf(true), gateway.ipv6Tests)
     }
 
     @Test

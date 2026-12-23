@@ -136,6 +136,7 @@ internal object DemoData {
                 put("interface", "wan6"); put("up", true); put("proto", "dhcpv6"); put("uptime", uptime)
                 put("device", "pppoe-wan"); put("l3_device", "pppoe-wan")
                 put("ipv6-address", address("2001:db8:42::45", 64)); put("route", JsonArray(emptyList()))
+                put("ipv6-prefix", address("2001:db8:4200::", 56))
             })
         }
         return obj { put("interface", list) }

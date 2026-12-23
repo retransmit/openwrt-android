@@ -16,7 +16,12 @@ data class InternetLink(
     val uptimeSeconds: Long?,
     /** The way out is the home network itself, as on an access point behind a main router. */
     val throughLan: Boolean,
-)
+    /** The IPv6 range the provider hands the router for the home network, for example 2001:db8:42::/56. */
+    val ipv6Prefix: String? = null,
+) {
+    /** The router has a public IPv6 address or a delegated prefix, so IPv6 is worth testing. */
+    val hasIpv6: Boolean get() = ipv6 != null || ipv6Prefix != null
+}
 
 /** Plain name for an OpenWrt interface protocol. */
 fun protoLabel(proto: String): String = when (proto) {
@@ -50,6 +55,9 @@ internal fun InterfaceDumpDto.internetLink(clientNetworks: Set<String>): Interne
     val ipv6 = (listOf(chosen) + siblings).flatMap { it.ipv6 }
         .map { it.address }
         .firstOrNull { it.isNotEmpty() && !it.lowercase().startsWith("fe80") }
+    val prefix = (listOf(chosen) + siblings).flatMap { it.ipv6Prefix }
+        .firstOrNull { it.address.isNotEmpty() && !it.address.lowercase().startsWith("fe80") }
+        ?.let { "${it.address}/${it.mask}" }
     val dns = (chosen.dnsServer + siblings.flatMap { it.dnsServer }).filter { it.isNotEmpty() }.distinct()
     return InternetLink(
         iface = chosen.name,
@@ -62,6 +70,7 @@ internal fun InterfaceDumpDto.internetLink(clientNetworks: Set<String>): Interne
         ipv6 = ipv6,
         uptimeSeconds = chosen.uptime?.takeIf { chosen.up },
         throughLan = chosen.name in clientNetworks,
+        ipv6Prefix = prefix,
     )
 }
 
@@ -73,6 +82,8 @@ data class InternetCheck(
     val names: DiagResult,
     val ok: Boolean,
     val verdict: String,
+    /** Null when the link has no IPv6 to test. */
+    val ipv6: DiagResult? = null,
 )
 
 object InternetTest {
@@ -82,10 +93,23 @@ object InternetTest {
     /** Looked up to check DNS; the same name Diagnostics uses. */
     const val NAME_TARGET = "openwrt.org"
 
-    fun verdict(gateway: DiagResult?, internet: DiagResult, names: DiagResult, throughLan: Boolean): InternetCheck {
+    /** Pinged to check IPv6 gets through: Cloudflare's resolver, the IPv6 twin of 1.1.1.1. */
+    const val IPV6_TARGET = "2606:4700:4700::1111"
+
+    fun verdict(
+        gateway: DiagResult?,
+        internet: DiagResult,
+        names: DiagResult,
+        throughLan: Boolean,
+        ipv6: DiagResult? = null,
+    ): InternetCheck {
         val upstream = if (throughLan) "your main router" else "its gateway"
         val (ok, text) = when {
-            internet.ok && names.ok -> true to "The internet works."
+            internet.ok && names.ok -> true to when {
+                ipv6 == null -> "The internet works."
+                ipv6.ok -> "The internet works, over both IPv4 and IPv6."
+                else -> "The internet works over IPv4, but IPv6 does not get through."
+            }
             internet.ok -> false to "The internet is reachable, but name lookups fail. Check the DNS servers."
             gateway == null -> false to "The router cannot reach the internet."
             gateway.ok -> false to if (throughLan) {
@@ -96,6 +120,6 @@ object InternetTest {
             else -> false to "The router cannot reach $upstream (${gateway.target}). " +
                 if (throughLan) "Check the cable or link to it." else "Check the cable and the modem."
         }
-        return InternetCheck(gateway, internet, names, ok, text)
+        return InternetCheck(gateway, internet, names, ok, text, ipv6)
     }
 }
