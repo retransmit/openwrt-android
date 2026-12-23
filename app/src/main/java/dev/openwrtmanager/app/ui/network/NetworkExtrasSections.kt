@@ -377,7 +377,8 @@ internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit) {
 
 private fun internetSubtitle(link: dev.openwrtmanager.app.router.InternetLink): String {
     val how = dev.openwrtmanager.app.router.protoLabel(link.proto)
-    return listOfNotNull(how, link.iface.takeIf { link.throughLan }, link.device?.takeIf { it != link.iface }).joinToString(" · ")
+    return listOfNotNull(how, "IPv6 only".takeIf { link.ipv6Only }, link.iface.takeIf { link.throughLan }, link.device?.takeIf { it != link.iface })
+        .joinToString(" · ")
 }
 
 @Composable

@@ -145,6 +145,32 @@ class RouterClientTest {
     }
 
     @Test
+    fun an_ipv6_only_link_is_the_uplink() = runTest {
+        fake.respond(CMD_IFACES, """{"interface":[
+              {"interface":"lan","up":true,"proto":"static","l3_device":"br-lan","route":[],
+               "ipv4-address":[{"address":"192.168.1.1","mask":24}]},
+              {"interface":"wan","up":false,"proto":"dhcp","l3_device":"eth1","route":[]},
+              {"interface":"wan6","up":true,"proto":"dhcpv6","l3_device":"eth1","uptime":900,
+               "ipv6-address":[{"address":"2001:db8::7","mask":128}],
+               "ipv6-prefix":[{"address":"2001:db8:42::","mask":56}],
+               "route":[{"target":"::","mask":0,"nexthop":"fe80::1"}],
+               "dns-server":["2001:db8::53"]}
+            ]}""")
+        assertEquals("eth1", client.uplinkDevice())
+    }
+
+    @Test
+    fun the_ipv4_default_route_still_wins_when_both_exist() = runTest {
+        fake.respond(CMD_IFACES, """{"interface":[
+              {"interface":"wan6","up":true,"proto":"dhcpv6","l3_device":"pppoe-wan6",
+               "route":[{"target":"::","mask":0,"nexthop":"fe80::1"}]},
+              {"interface":"wan","up":true,"proto":"pppoe","l3_device":"pppoe-wan",
+               "route":[{"target":"0.0.0.0","mask":0,"nexthop":"203.0.113.1"}]}
+            ]}""")
+        assertEquals("pppoe-wan", client.uplinkDevice())
+    }
+
+    @Test
     fun uplink_ignores_a_default_route_on_a_network_wifi_clients_join() = runTest {
         // A plain access point reaches the internet through its LAN. That is not an internet link to graph.
         fake.respond(CMD_IFACES, Fixtures.read("iface_dump_dumb_ap.json"))

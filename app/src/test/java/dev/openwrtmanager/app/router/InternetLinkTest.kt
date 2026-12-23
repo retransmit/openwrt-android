@@ -116,6 +116,46 @@ class InternetLinkTest {
     }
 
     @Test
+    fun an_ipv6_only_link_is_shown_and_tested_over_ipv6() = runTest {
+        fake.respond(CMD_IFACES, """{"interface":[
+              {"interface":"lan","up":true,"proto":"static","l3_device":"br-lan","route":[],
+               "ipv4-address":[{"address":"192.168.1.1","mask":24}]},
+              {"interface":"wan","up":false,"proto":"dhcp","l3_device":"eth1","route":[]},
+              {"interface":"wan6","up":true,"proto":"dhcpv6","l3_device":"eth1","uptime":900,
+               "ipv6-address":[{"address":"2001:db8::7","mask":128}],
+               "ipv6-prefix":[{"address":"2001:db8:42::","mask":56}],
+               "route":[{"target":"::","mask":0,"nexthop":"fe80::1"}],
+               "dns-server":["2001:db8::53"]}
+            ]}""")
+        val link = client.internetLink()!!
+        assertEquals("wan6", link.iface)
+        assertEquals("eth1", link.device)
+        assertTrue(link.up)
+        assertTrue(link.ipv6Only)
+        assertNull(link.ipv4)
+        // The IPv6 gateway is link-local and cannot be pinged without its interface, so it is not offered.
+        assertNull(link.gateway)
+        assertEquals("2001:db8::7", link.ipv6)
+        assertEquals("2001:db8:42::/56", link.ipv6Prefix)
+        assertEquals(900L, link.uptimeSeconds)
+        assertEquals(InternetTest.IPV6_TARGET, link.internetTarget)
+    }
+
+    @Test
+    fun a_dual_stack_link_is_not_ipv6_only() = runTest {
+        fake.respond(CMD_IFACES, """{"interface":[
+              {"interface":"wan6","up":true,"proto":"dhcpv6","l3_device":"pppoe-wan6",
+               "route":[{"target":"::","mask":0,"nexthop":"fe80::1"}]},
+              {"interface":"wan","up":true,"proto":"pppoe","l3_device":"pppoe-wan",
+               "route":[{"target":"0.0.0.0","mask":0,"nexthop":"203.0.113.1"}]}
+            ]}""")
+        val link = client.internetLink()!!
+        assertEquals("wan", link.iface)
+        assertFalse(link.ipv6Only)
+        assertEquals(InternetTest.INTERNET_TARGET, link.internetTarget)
+    }
+
+    @Test
     fun a_link_without_ipv6_says_so() = runTest {
         val link = client.internetLink()!!
         assertNull(link.ipv6)

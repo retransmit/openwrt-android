@@ -18,9 +18,17 @@ data class InternetLink(
     val throughLan: Boolean,
     /** The IPv6 range the provider hands the router for the home network, for example 2001:db8:42::/56. */
     val ipv6Prefix: String? = null,
+    /** The link has only an IPv6 default route, so the internet is reached over IPv6 alone. */
+    val ipv6Only: Boolean = false,
 ) {
     /** The router has a public IPv6 address or a delegated prefix, so IPv6 is worth testing. */
     val hasIpv6: Boolean get() = ipv6 != null || ipv6Prefix != null
+
+    /** What the connection test pings to reach the internet: over IPv6 when that is all there is. */
+    val internetTarget: String get() = if (ipv6Only) InternetTest.IPV6_TARGET else InternetTest.INTERNET_TARGET
+
+    /** Whether the test should also check IPv6 separately; on an IPv6-only link the main ping already does. */
+    val testIpv6Too: Boolean get() = hasIpv6 && !ipv6Only
 }
 
 /** Plain name for an OpenWrt interface protocol. */
@@ -39,17 +47,21 @@ fun protoLabel(proto: String): String = when (proto) {
  * The internet link in an interface dump.
  *
  * The first choice is an up interface with an IPv4 default route that no Wi-Fi network is attached
- * to, the same rule Home uses. An access point has no such interface: its default route is on the
+ * to, the same rule Home uses; on an IPv6-only link, one with an IPv6 default route. An access point has no such interface: its default route is on the
  * home network, so that one is taken and marked [InternetLink.throughLan]. With no default route at
  * all, an interface called wan is still shown, down. Null when there is nothing to show.
  */
 internal fun InterfaceDumpDto.internetLink(clientNetworks: Set<String>): InternetLink? {
-    fun defaultRoute(iface: InterfaceDto) = iface.route.firstOrNull { it.target == "0.0.0.0" && it.mask == 0 }
-    val candidates = interfaces.filter { it.up && it.name != "loopback" && defaultRoute(it) != null }
-    val chosen = candidates.firstOrNull { it.name !in clientNetworks }
-        ?: candidates.firstOrNull()
+    fun defaultRoute(iface: InterfaceDto) = iface.route.firstOrNull { it.isDefault4() }
+    fun pick(hasRoute: (InterfaceDto) -> Boolean): InterfaceDto? {
+        val candidates = interfaces.filter { it.up && it.name != "loopback" && hasRoute(it) }
+        return candidates.firstOrNull { it.name !in clientNetworks } ?: candidates.firstOrNull()
+    }
+    val chosen = pick { defaultRoute(it) != null }
+        ?: pick { iface -> iface.route.any { it.isDefault6() } }
         ?: interfaces.firstOrNull { it.name == "wan" }
         ?: return null
+    val ipv6Only = defaultRoute(chosen) == null && chosen.route.any { it.isDefault6() }
     // IPv6 often lives on a sibling interface (wan6) on the same device.
     val siblings = interfaces.filter { it.up && it.l3Device != null && it.l3Device.isNotEmpty() && it.l3Device == chosen.l3Device }
     val ipv6 = (listOf(chosen) + siblings).flatMap { it.ipv6 }
@@ -71,6 +83,7 @@ internal fun InterfaceDumpDto.internetLink(clientNetworks: Set<String>): Interne
         uptimeSeconds = chosen.uptime?.takeIf { chosen.up },
         throughLan = chosen.name in clientNetworks,
         ipv6Prefix = prefix,
+        ipv6Only = ipv6Only,
     )
 }
 

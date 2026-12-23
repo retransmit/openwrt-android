@@ -15,15 +15,24 @@ internal fun toSystemInfo(board: BoardDto, info: InfoDto): SystemInfo = SystemIn
     flashUsedBytes = info.root?.takeIf { it.total > 0 }?.let { it.used * 1024 },
 )
 
+/** An IPv4 default route, 0.0.0.0/0. */
+internal fun RouteDto.isDefault4(): Boolean = target == "0.0.0.0" && mask == 0
+
+/** An IPv6 default route, ::/0. */
+internal fun RouteDto.isDefault6(): Boolean = target == "::" && mask == 0
+
 /**
- * The device carrying the IPv4 default route, unless that route sits on a network Wi-Fi clients join.
- * A plain access point reaches the internet through its LAN; its bridge counters only show the
- * access point's own traffic, so that is not an internet link worth graphing.
+ * The device carrying the IPv4 default route, or on an IPv6-only link the IPv6 one, unless that
+ * route sits on a network Wi-Fi clients join. A plain access point reaches the internet through
+ * its LAN; its bridge counters only show the access point's own traffic, so that is not an
+ * internet link worth graphing.
  */
-internal fun InterfaceDumpDto.uplinkDevice(clientNetworks: Set<String>): String? =
-    interfaces.firstOrNull { iface ->
-        iface.up && iface.name !in clientNetworks && iface.route.any { it.target == "0.0.0.0" && it.mask == 0 }
-    }?.l3Device
+internal fun InterfaceDumpDto.uplinkDevice(clientNetworks: Set<String>): String? {
+    fun carrying(isDefault: (RouteDto) -> Boolean) = interfaces.firstOrNull { iface ->
+        iface.up && iface.name !in clientNetworks && iface.route.any(isDefault)
+    }
+    return (carrying { it.isDefault4() } ?: carrying { it.isDefault6() })?.l3Device
+}
 
 /** Names of the networks that access point interfaces are attached to. */
 internal fun Map<String, RadioDto>.clientNetworks(): Set<String> =

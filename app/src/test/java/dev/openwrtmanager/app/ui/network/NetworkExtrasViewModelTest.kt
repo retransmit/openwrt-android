@@ -134,6 +134,17 @@ class NetworkExtrasViewModelTest {
     }
 
     @Test
+    fun an_ipv6_only_link_reaches_the_internet_over_ipv6() {
+        gateway.internet = link.copy(gateway = null, ipv6 = "2001:db8::7", ipv6Only = true)
+        val dummy = dev.openwrtmanager.app.admin.DiagResult(dev.openwrtmanager.app.admin.DiagTool.PING, "x", true, "ok", "")
+        gateway.internetCheck = dev.openwrtmanager.app.router.InternetTest.verdict(null, dummy, dummy.copy(tool = dev.openwrtmanager.app.admin.DiagTool.LOOKUP), false)
+        val vm = viewModel()
+        vm.testInternet()
+        assertEquals(listOf(dev.openwrtmanager.app.router.InternetTest.IPV6_TARGET), gateway.internetTargets)
+        assertEquals(listOf(false), gateway.ipv6Tests)
+    }
+
+    @Test
     fun a_test_that_throws_says_it_could_not_run() {
         gateway.internet = link
         val vm = viewModel()
