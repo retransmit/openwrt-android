@@ -44,6 +44,8 @@ class FakeAdminGateway : AdminGateway {
         return logs.getValue(kind)
     }
     override suspend fun systemConfig() = system
+    var installed: dev.openwrtmanager.app.firmware.InstalledFirmware? = null
+    override suspend fun installedFirmware() = installed
     override suspend fun setRootPassword(password: String): dev.openwrtmanager.app.admin.PasswordResult {
         passwords += password
         return passwordResult
@@ -163,6 +165,21 @@ class AdminViewModelsTest {
     private val secrets = InMemorySecretStore()
 
     private var loginRefreshes = 0
+
+    @Test
+    fun system_shows_whether_a_newer_release_is_out() = runTest {
+        gateway.installed = dev.openwrtmanager.app.firmware.InstalledFirmware("OpenWrt", "25.12.7", "mediatek/filogic", "glinet,gl-mt6000", "")
+        val checker = dev.openwrtmanager.app.firmware.FirmwareChecker({ """{"stable_version": "25.12.7", "versions_list": ["25.12.7"]}""" }) { 0L }
+        val id = profiles.save(Profile(name = "Router", host = "192.168.1.1", authType = AuthType.PASSWORD))
+        profiles.setActive(id)
+        val vm = SystemViewModel({ gateway }, profiles, secrets, { }, checker) { emptyList() }
+        vm.load()
+        assertEquals(FirmwareView("25.12.7", checkable = true, checking = false, status = dev.openwrtmanager.app.firmware.FirmwareStatus.UpToDate("25.12.7")), vm.firmware.value)
+
+        gateway.installed = gateway.installed!!.copy(version = "SNAPSHOT")
+        vm.load()
+        assertEquals(FirmwareView("SNAPSHOT", checkable = false, checking = false, status = null), vm.firmware.value)
+    }
 
     private suspend fun systemViewModel(auth: AuthType, user: String = "root"): SystemViewModel {
         val id = profiles.save(Profile(name = "Router", host = "192.168.1.1", username = user, authType = auth))

@@ -8,11 +8,18 @@ import kotlinx.serialization.json.JsonObject
 internal data class BoardDto(
     val hostname: String = "",
     val model: String = "",
+    @SerialName("board_name") val boardName: String = "",
     val release: ReleaseDto = ReleaseDto(),
 )
 
 @Serializable
-internal data class ReleaseDto(val version: String = "", val description: String = "")
+internal data class ReleaseDto(
+    val version: String = "",
+    val description: String = "",
+    val distribution: String = "",
+    val target: String = "",
+    @SerialName("firmware_url") val firmwareUrl: String = "",
+)
 
 @Serializable
 internal data class InfoDto(

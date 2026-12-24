@@ -77,6 +77,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 
 **System and maintenance**
 - Device name and time zone; change the root password (the app updates its own saved login to match); reboot.
+- Firmware update check: compares the OpenWrt release on the device with the public release list on downloads.openwrt.org, offers only releases that have an image for that model, and links to the firmware download page. Shown on Home and under System. Snapshots and builds from other sources are not checked, and nothing is installed.
 - Services: start, stop, restart, enable and disable. Services the app needs to reach the router (dropbear, network, rpcd) cannot be stopped or disabled from the app.
 - Live system and kernel logs with search.
 - Diagnostics: ping, traceroute and name lookup run from the router itself, each with a plain one-line answer.

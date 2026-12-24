@@ -54,14 +54,33 @@ class HomeViewModelTest {
     }
 
     /** Starts a manager and a polling view model, as the screen would while visible. */
-    private fun TestScope.start(): HomeViewModel {
+    private fun TestScope.start(
+        firmware: dev.openwrtmanager.app.firmware.FirmwareChecker = dev.openwrtmanager.app.firmware.FirmwareChecker({ null }) { 0L },
+    ): HomeViewModel {
         val manager = ConnectionManager(profiles, secrets, { connects++; router }, backgroundScope)
-        val vm = HomeViewModel(manager, { wifiGateway }) { testScheduler.currentTime }
+        val vm = HomeViewModel(manager, { wifiGateway }, firmware) { testScheduler.currentTime }
         backgroundScope.launch { vm.poll() }
         return vm
     }
 
     private fun countOf(command: String) = router.commands.count { it == command }
+
+    @Test
+    fun a_newer_release_for_the_device_is_shown() = runTest(dispatcher) {
+        val pages = mapOf(
+            ".versions.json" to """{"stable_version": "24.10.8", "versions_list": ["24.10.8", "24.10.2"]}""",
+            "releases/24.10.8/targets/mediatek/filogic/profiles.json" to
+                """{"profiles": {"glinet_gl-mt6000": {"supported_devices": ["glinet,gl-mt6000"]}}}""",
+        )
+        val asked = mutableListOf<String>()
+        addProfile()
+        val vm = start(dev.openwrtmanager.app.firmware.FirmwareChecker({ asked += it; pages[it] }) { 0L })
+        runCurrent()
+        assertEquals("24.10.8", (vm.ui.value.firmware as dev.openwrtmanager.app.firmware.FirmwareStatus.Available).version)
+        vm.refresh()
+        runCurrent()
+        assertEquals("checked once for the same build", 2, asked.size)
+    }
 
     @Test
     fun no_device_is_reported_before_any_profile_exists() = runTest(dispatcher) {

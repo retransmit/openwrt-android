@@ -53,6 +53,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun firmwareSite(): dev.openwrtmanager.app.firmware.FirmwareSite = dev.openwrtmanager.app.firmware.HttpFirmwareSite()
+
+    @Provides
+    @Singleton
     fun secretStore(@SecretsStore store: DataStore<Preferences>): SecretStore = KeystoreSecretStore(store)
 
     @Provides

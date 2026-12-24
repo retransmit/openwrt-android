@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Dns
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ToggleOff
 import androidx.compose.material.icons.filled.ToggleOn
 import androidx.compose.material3.AlertDialog
@@ -72,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -88,6 +91,7 @@ import dev.openwrtmanager.app.admin.ServiceAction
 import dev.openwrtmanager.app.admin.actionAllowed
 import dev.openwrtmanager.app.admin.actionWarning
 import dev.openwrtmanager.app.apply.ChangeSet
+import dev.openwrtmanager.app.firmware.FirmwareStatus
 import dev.openwrtmanager.app.ui.apply.ApplySheet
 import dev.openwrtmanager.app.ui.apply.ApplyViewModel
 import dev.openwrtmanager.app.ui.kit.BannerCard
@@ -422,6 +426,8 @@ fun SystemScreen(onBack: () -> Unit, viewModel: SystemViewModel = hiltViewModel(
         onPauseOrDispose { }
     }
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val firmware by viewModel.firmware.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<String?>(null) }
     val review: (ChangeSet?) -> Unit = { change -> if (change != null) applyViewModel.review(change) { viewModel.load() } }
@@ -467,6 +473,7 @@ fun SystemScreen(onBack: () -> Unit, viewModel: SystemViewModel = hiltViewModel(
                             onClick = { dialog = "zone" },
                         )
                     }
+                    firmware?.let { fw -> FirmwareCard(fw) { uriHandler.openUri(it) } }
                     SectionCard(label = "Access and power") {
                         FilledTonalButton(onClick = { dialog = "password" }, modifier = Modifier.fillMaxWidth()) {
                             Text("Change root password")
@@ -512,6 +519,28 @@ fun SystemScreen(onBack: () -> Unit, viewModel: SystemViewModel = hiltViewModel(
         }
     }
     ApplySheet(applyViewModel)
+}
+
+@Composable
+private fun FirmwareCard(firmware: FirmwareView, onOpen: (String) -> Unit) {
+    val status = firmware.status
+    ListCard(label = "Firmware") {
+        ListRow("OpenWrt", icon = Icons.Default.SystemUpdate, detail = firmware.version, monoDetail = true)
+        RowDivider()
+        when {
+            status is FirmwareStatus.Available -> ListRow(
+                if (status.newSeries) "OpenWrt ${status.version} is out" else "OpenWrt ${status.version} is available",
+                detail = if (status.newSeries) "A new release series: read its notes before upgrading. Opens the download page."
+                else "Bug and security fixes. Opens the download page.",
+                onClick = { onOpen(status.downloadUrl) },
+                trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
+            )
+            status is FirmwareStatus.UpToDate -> ListRow("Up to date", detail = "No newer OpenWrt release for this device.")
+            firmware.checking -> ListRow("Checking for updates", detail = "Asking downloads.openwrt.org.")
+            firmware.checkable -> ListRow("Could not check for updates", detail = "The phone could not reach downloads.openwrt.org.")
+            else -> ListRow("Not checked", detail = "Snapshots and builds from other sources are not compared with OpenWrt releases.")
+        }
+    }
 }
 
 @Composable

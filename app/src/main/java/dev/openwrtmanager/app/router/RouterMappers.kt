@@ -2,6 +2,7 @@ package dev.openwrtmanager.app.router
 
 import dev.openwrtmanager.app.domain.Band
 import dev.openwrtmanager.app.domain.SystemInfo
+import dev.openwrtmanager.app.firmware.InstalledFirmware
 
 internal fun toSystemInfo(board: BoardDto, info: InfoDto): SystemInfo = SystemInfo(
     hostname = board.hostname,
@@ -13,6 +14,9 @@ internal fun toSystemInfo(board: BoardDto, info: InfoDto): SystemInfo = SystemIn
     memAvailableBytes = info.memory.available ?: (info.memory.free + info.memory.buffered),
     flashTotalBytes = info.root?.takeIf { it.total > 0 }?.let { it.total * 1024 },
     flashUsedBytes = info.root?.takeIf { it.total > 0 }?.let { it.used * 1024 },
+    installed = board.release.takeIf { it.version.isNotBlank() }?.let {
+        InstalledFirmware(it.distribution, it.version, it.target, board.boardName, it.firmwareUrl)
+    },
 )
 
 /** An IPv4 default route, 0.0.0.0/0. */

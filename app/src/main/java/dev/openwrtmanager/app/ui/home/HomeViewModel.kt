@@ -14,6 +14,9 @@ import dev.openwrtmanager.app.domain.RateSampler
 import dev.openwrtmanager.app.domain.SystemInfo
 import dev.openwrtmanager.app.domain.TimeSource
 import dev.openwrtmanager.app.domain.WifiNetwork
+import dev.openwrtmanager.app.firmware.FirmwareChecker
+import dev.openwrtmanager.app.firmware.FirmwareStatus
+import dev.openwrtmanager.app.firmware.InstalledFirmware
 import dev.openwrtmanager.app.router.RouterClient
 import dev.openwrtmanager.app.router.RouterError
 import kotlinx.coroutines.CancellationException
@@ -64,6 +67,8 @@ data class HomeUi(
     val wifi: List<WifiRow> = emptyList(),
     val clientTotal: Int? = null,
     val system: SystemInfo? = null,
+    /** Whether a newer OpenWrt release is out for this device; null until checked or when it cannot be. */
+    val firmware: FirmwareStatus? = null,
     /** How long one command to the router took, in milliseconds; null unless online. */
     val responseMs: Long? = null,
 )
@@ -83,6 +88,7 @@ fun mergeWifi(networks: List<WifiNetwork>): List<WifiRow> =
 class HomeViewModel @Inject constructor(
     private val connection: ConnectionManager,
     private val gateways: WifiGatewayProvider,
+    private val firmwareChecker: FirmwareChecker = FirmwareChecker({ null }) { 0L },
     private val time: TimeSource,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(HomeUi())
@@ -95,6 +101,7 @@ class HomeViewModel @Inject constructor(
     private var profileId: Long? = null
     private var session: RouterClient? = null
     private var uplink: String? = null
+    private var firmwareFor: InstalledFirmware? = null
 
     /**
      * Follows the connection and polls the router while it is online. Runs until cancelled:
@@ -169,6 +176,7 @@ class HomeViewModel @Inject constructor(
         if (profileId != profile.id) {
             profileId = profile.id
             session = null
+            firmwareFor = null
             _ui.value = HomeUi()
         }
         _ui.update { it.copy(deviceName = profile.name) }
@@ -263,6 +271,23 @@ class HomeViewModel @Inject constructor(
                     else -> maxOf(leases ?: 0, rows.sumOf { it.clients })
                 },
             )
+        }
+        system?.installed?.let(::checkFirmwareOnce)
+    }
+
+    /** Once per installed build while this screen lives; the checker itself caches across screens. */
+    private fun checkFirmwareOnce(installed: InstalledFirmware) {
+        if (installed == firmwareFor) return
+        firmwareFor = installed
+        viewModelScope.launch {
+            val status = try {
+                firmwareChecker.check(installed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (firmwareFor == installed) _ui.update { it.copy(firmware = status) }
         }
     }
 
