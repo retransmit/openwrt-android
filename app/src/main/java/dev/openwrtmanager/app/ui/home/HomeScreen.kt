@@ -2,6 +2,7 @@ package dev.openwrtmanager.app.ui.home
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.openwrtmanager.app.domain.Band
 import dev.openwrtmanager.app.domain.Rate
 import dev.openwrtmanager.app.domain.SystemInfo
+import dev.openwrtmanager.app.firmware.FirmwareStatus
 import dev.openwrtmanager.app.ssh.SshError
 import dev.openwrtmanager.app.ui.common.flashUsedPercent
 import dev.openwrtmanager.app.ui.common.formatBytes
@@ -201,7 +204,7 @@ fun HomeContent(
                         if (ui.uplinkPresent) SpeedCard(ui.rate, ui.history, ui.sampleCount) else NoUplinkCard()
                         StatsGrid(ui)
                         WifiCard(ui.wifi, onShowQr)
-                        ui.system?.let { SystemFooter(it) }
+                        ui.system?.let { SystemFooter(it, ui.firmware) }
                     }
                 }
             }
@@ -396,7 +399,8 @@ private fun Band.label(): String = when (this) {
 }
 
 @Composable
-private fun SystemFooter(system: SystemInfo) {
+private fun SystemFooter(system: SystemInfo, firmware: FirmwareStatus?) {
+    val uriHandler = LocalUriHandler.current
     if (system.model.isBlank() && system.firmware.isBlank()) return
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -415,6 +419,20 @@ private fun SystemFooter(system: SystemInfo) {
                 }
                 if (system.firmware.isNotBlank()) {
                     MonoText(system.firmware, color = MaterialTheme.colorScheme.onSurfaceVariant, size = 11.sp)
+                }
+                when (firmware) {
+                    is FirmwareStatus.Available -> Text(
+                        if (firmware.newSeries) "OpenWrt ${firmware.version} is out" else "Update available: OpenWrt ${firmware.version}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { uriHandler.openUri(firmware.downloadUrl) },
+                    )
+                    is FirmwareStatus.UpToDate -> Text(
+                        "Up to date",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    null -> {}
                 }
             }
         }

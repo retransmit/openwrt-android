@@ -55,6 +55,10 @@ class DemoSshExecutorTest {
     @Test fun board_is_answered() = runTest {
         val info = RouterClient(DemoSshExecutor()).systemInfo()
         assertEquals(Demo.NAME, info.hostname)
+        assertEquals(
+            dev.openwrtmanager.app.firmware.InstalledFirmware("OpenWrt", "25.12.0", "mediatek/filogic", "glinet,gl-mt6000", ""),
+            info.installed,
+        )
     }
 
     @Test fun factory_picks_demo_only_for_demo_host() {

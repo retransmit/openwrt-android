@@ -11,6 +11,8 @@ data class SystemInfo(
     /** Writable flash ("/" on the router), null when the router does not report it. */
     val flashTotalBytes: Long? = null,
     val flashUsedBytes: Long? = null,
+    /** What the firmware is, for the update check; null when the router does not say. */
+    val installed: dev.openwrtmanager.app.firmware.InstalledFirmware? = null,
 )
 
 data class Counters(val rxBytes: Long, val txBytes: Long)

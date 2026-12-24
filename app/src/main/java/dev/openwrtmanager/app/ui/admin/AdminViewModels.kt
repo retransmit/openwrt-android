@@ -3,6 +3,7 @@ package dev.openwrtmanager.app.ui.admin
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.openwrtmanager.app.admin.AdminGateway
 import dev.openwrtmanager.app.admin.AdminGatewayProvider
 import dev.openwrtmanager.app.admin.LogKind
 import dev.openwrtmanager.app.admin.PasswordResult
@@ -28,6 +29,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dev.openwrtmanager.app.firmware.FirmwareChecker
+import dev.openwrtmanager.app.firmware.FirmwareStatus
+import dev.openwrtmanager.app.firmware.checkable
 import javax.inject.Inject
 
 /** Swallows ordinary failures into null; lets cancellation through. */
@@ -155,16 +159,22 @@ sealed interface SystemUi {
     }
 }
 
+/** The firmware row on System: [status] is null while checking, or when the check could not be done. */
+data class FirmwareView(val version: String, val checkable: Boolean, val checking: Boolean, val status: FirmwareStatus?)
+
 @HiltViewModel
 class SystemViewModel @Inject constructor(
     private val gateways: AdminGatewayProvider,
     private val profiles: ProfileRepository,
     private val secrets: SecretStore,
     private val loginRefresher: LoginRefresher,
+    private val firmwareChecker: FirmwareChecker = FirmwareChecker({ null }) { 0L },
     private val zoneSource: ZoneSource,
 ) : ViewModel() {
     private val _ui = MutableStateFlow<SystemUi>(SystemUi.Loading)
     val ui: StateFlow<SystemUi> = _ui.asStateFlow()
+    private val _firmware = MutableStateFlow<FirmwareView?>(null)
+    val firmware: StateFlow<FirmwareView?> = _firmware.asStateFlow()
 
     private val zones by lazy { zoneSource.zones() }
 
@@ -177,7 +187,18 @@ class SystemViewModel @Inject constructor(
                 _ui.value is SystemUi.Ready -> _ui.value
                 else -> SystemUi.Failed
             }
+            if (config != null) checkFirmware(gateway)
         }
+    }
+
+    private suspend fun checkFirmware(gateway: AdminGateway) {
+        val installed = soft { gateway.installedFirmware() } ?: return
+        val canCheck = checkable(installed)
+        val known = _firmware.value?.takeIf { it.version == installed.version }?.status
+        _firmware.value = FirmwareView(installed.version, canCheck, checking = canCheck && known == null, status = known)
+        if (!canCheck) return
+        val status = soft { firmwareChecker.check(installed) }
+        _firmware.value = FirmwareView(installed.version, true, checking = false, status = status)
     }
 
     fun clearMessage() = _ui.update { if (it is SystemUi.Ready) it.copy(message = null) else it }

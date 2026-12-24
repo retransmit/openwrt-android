@@ -1,5 +1,7 @@
 package dev.openwrtmanager.app.admin
 
+import dev.openwrtmanager.app.firmware.InstalledFirmware
+import dev.openwrtmanager.app.router.RouterClient
 import dev.openwrtmanager.app.ssh.SshExecutor
 import dev.openwrtmanager.app.uci.UciConfig
 
@@ -13,6 +15,9 @@ interface AdminGateway {
     suspend fun log(kind: LogKind): List<String>
 
     suspend fun systemConfig(): UciConfig
+
+    /** What firmware the device runs; null when it does not say. */
+    suspend fun installedFirmware(): InstalledFirmware? = null
 
     /** Sends the password on standard input only. False when it is not valid or passwd failed. */
     suspend fun setRootPassword(password: String): PasswordResult
@@ -57,6 +62,8 @@ class SshAdminGateway(
         bytes.joinToString("") { "%02x".format(it) }
     },
 ) : AdminGateway {
+    override suspend fun installedFirmware(): InstalledFirmware? = RouterClient(ssh).systemInfo().installed
+
     override suspend fun downloadBackup(): ByteArray? {
         val result = ssh.exec(backupCommand(tokens()), timeoutMs = 60_000)
         return if (result.exitCode == 0) decodeBackup(result.stdout) else null
