@@ -51,12 +51,12 @@ class ClientsTest {
         val clients = mergeClients(
             readings(
                 leases = listOf(Lease(phone, "192.168.1.126", "Phone", 0)),
-                associations = listOf(Association(phone, "phy1-ap0", -37, 1280)),
+                associations = listOf(Association(phone, "phy1-ap0", -37, 1280, downKbps = 866700, upKbps = 433300)),
             ),
             router,
         )
         assertEquals(
-            listOf(Client(phone, "Phone", "192.168.1.126", ClientLink.WIFI, "Home", Band.GHZ_5, "phy1-ap0", -37, 1280, reserved = false, blocked = false)),
+            listOf(Client(phone, "Phone", "192.168.1.126", ClientLink.WIFI, "Home", Band.GHZ_5, "phy1-ap0", -37, 1280, reserved = false, blocked = false, downKbps = 866700, upKbps = 433300)),
             clients,
         )
     }

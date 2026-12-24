@@ -22,6 +22,9 @@ data class Client(
     val blocked: Boolean,
     /** When a running pause ends, as the router's clock reads it ("21:40"); null when not paused. */
     val pausedUntil: String? = null,
+    /** Wi-Fi link rates in kbit/s, router to device and device to router. */
+    val downKbps: Int? = null,
+    val upKbps: Int? = null,
 )
 
 /** The config the client actions depend on. */
@@ -88,6 +91,8 @@ fun mergeClients(readings: ClientReadings, config: DeviceConfig): List<Client> {
             ifname = association?.ifname,
             signal = association?.signal,
             connectedSeconds = association?.connectedSeconds,
+            downKbps = association?.downKbps,
+            upKbps = association?.upKbps,
             reserved = mac in reservations,
             blocked = mac in blocked,
         )
