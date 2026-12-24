@@ -95,5 +95,10 @@ class FirmwareCheckTest {
         assertEquals("nothing was fetched for a build that cannot be checked", emptyList<String>(), s.asked)
         assertNull(checkFirmware(installed("25.12.6"), site(offline = true)::get))
         assertNull(checkFirmware(installed("25.12.6"), Site(mapOf(".versions.json" to "not json"))::get))
+        assertNull(checkFirmware(installed("99999999999.1.1"), s::get))
+        assertNull(
+            "an unreadable profiles file fails the check instead of saying up to date",
+            checkFirmware(installed("25.12.6"), site("releases/25.12.7/targets/mediatek/filogic/profiles.json" to "<html>")::get),
+        )
     }
 }

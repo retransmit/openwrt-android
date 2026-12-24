@@ -1,7 +1,10 @@
 package dev.openwrtmanager.app.firmware
 
 import dev.openwrtmanager.app.domain.TimeSource
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -10,6 +13,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
+import kotlin.coroutines.CoroutineContext
 import javax.inject.Singleton
 
 /** Pages under https://downloads.openwrt.org/: null for a missing page, IOException when unreachable. */
@@ -58,7 +62,16 @@ class HttpFirmwareSite : FirmwareSite {
 
 /** Checks each installed build at most once every [FRESH_MS]; a failed check is tried again next time. */
 @Singleton
-class FirmwareChecker @Inject constructor(private val site: FirmwareSite, private val time: TimeSource) {
+class FirmwareChecker(
+    private val site: FirmwareSite,
+    private val time: TimeSource,
+    private val limitMs: Long,
+    fetchContext: CoroutineContext,
+) {
+    @Inject constructor(site: FirmwareSite, time: TimeSource) : this(site, time, CHECK_LIMIT_MS, Dispatchers.IO)
+
+    // Fetches run here, apart from the caller, so a lookup stuck in blocking I/O cannot hold the caller past the limit.
+    private val fetches = CoroutineScope(SupervisorJob() + fetchContext)
     private val mutex = Mutex()
     private val cache = mutableMapOf<InstalledFirmware, Pair<FirmwareStatus, Long>>()
 
@@ -66,7 +79,9 @@ class FirmwareChecker @Inject constructor(private val site: FirmwareSite, privat
         val now = time.nowMillis()
         cache[installed]?.takeIf { now - it.second < FRESH_MS }?.let { return@withLock it.first }
         // DNS lookups ignore the socket timeouts, so the whole check gets a limit of its own.
-        withTimeoutOrNull(CHECK_LIMIT_MS) { checkFirmware(installed, site::get) }?.also { cache[installed] = it to now }
+        val fetch = fetches.async { checkFirmware(installed, site::get) }
+        val status = withTimeoutOrNull(limitMs) { fetch.await() } ?: run { fetch.cancel(); null }
+        status?.also { cache[installed] = it to now }
     }
 
     companion object {

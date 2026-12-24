@@ -74,7 +74,7 @@ class HomeViewModelTest {
         )
         val asked = mutableListOf<String>()
         addProfile()
-        val vm = start(dev.openwrtmanager.app.firmware.FirmwareChecker({ asked += it; pages[it] }) { 0L })
+        val vm = start(dev.openwrtmanager.app.firmware.FirmwareChecker({ asked += it; pages[it] }, { 0L }, 20_000, kotlinx.coroutines.Dispatchers.Unconfined))
         runCurrent()
         assertEquals("24.10.8", (vm.ui.value.firmware as dev.openwrtmanager.app.firmware.FirmwareStatus.Available).version)
         vm.refresh()

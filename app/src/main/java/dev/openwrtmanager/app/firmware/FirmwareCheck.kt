@@ -40,7 +40,8 @@ internal data class ReleaseVersion(val major: Int, val minor: Int, val patch: In
         compareValuesBy(this, other, { it.major }, { it.minor }, { it.patch }, { it.rc ?: Int.MAX_VALUE })
 
     companion object {
-        private val PATTERN = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?$""")
+        // Bounded so a strange version string from a router can never overflow an Int.
+        private val PATTERN = Regex("""^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-rc(\d{1,4}))?$""")
 
         fun parse(text: String): ReleaseVersion? = PATTERN.matchEntire(text.trim())?.destructured?.let { (a, b, c, rc) ->
             ReleaseVersion(a.toInt(), b.toInt(), c.toInt(), rc.toIntOrNull())
@@ -81,13 +82,16 @@ internal fun candidates(installed: ReleaseVersion, versionsJson: String): List<P
     return listOfNotNull(sameSeries?.let { it.second to false }, stable?.let { it.second to true })
 }
 
+/** Thrown when a release file cannot be read; the check then fails instead of saying "up to date". */
+internal class UnreadableRelease : Exception()
+
 /** The image profile that covers [boardName] in a target's profiles.json, or null when there is none. */
 internal fun profileFor(profilesJson: String, boardName: String): String? {
     val profiles = try {
         json.parseToJsonElement(profilesJson).jsonObject["profiles"] as? JsonObject
     } catch (e: IllegalArgumentException) {
         null
-    } ?: return null
+    } ?: throw UnreadableRelease()
     return profiles.entries.firstOrNull { (_, profile) ->
         ((profile as? JsonObject)?.get("supported_devices") as? JsonArray).orEmpty()
             .any { (it as? JsonPrimitive)?.content == boardName }
@@ -114,6 +118,8 @@ suspend fun checkFirmware(installed: InstalledFirmware, get: suspend (String) ->
         }
         FirmwareStatus.UpToDate(installed.version)
     } catch (e: IOException) {
+        null
+    } catch (e: UnreadableRelease) {
         null
     }
 }

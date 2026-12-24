@@ -169,7 +169,7 @@ class AdminViewModelsTest {
     @Test
     fun system_shows_whether_a_newer_release_is_out() = runTest {
         gateway.installed = dev.openwrtmanager.app.firmware.InstalledFirmware("OpenWrt", "25.12.7", "mediatek/filogic", "glinet,gl-mt6000", "")
-        val checker = dev.openwrtmanager.app.firmware.FirmwareChecker({ """{"stable_version": "25.12.7", "versions_list": ["25.12.7"]}""" }) { 0L }
+        val checker = dev.openwrtmanager.app.firmware.FirmwareChecker({ """{"stable_version": "25.12.7", "versions_list": ["25.12.7"]}""" }, { 0L }, 20_000, kotlinx.coroutines.Dispatchers.Unconfined)
         val id = profiles.save(Profile(name = "Router", host = "192.168.1.1", authType = AuthType.PASSWORD))
         profiles.setActive(id)
         val vm = SystemViewModel({ gateway }, profiles, secrets, { }, checker) { emptyList() }
