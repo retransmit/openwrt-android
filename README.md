@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="app/src/main/ic_launcher-playstore.png" alt="OpenWrt Manager icon" width="128" height="128">
+</p>
+
 # OpenWrt Manager
 
 A native Android app for managing OpenWrt routers and access points, built with Jetpack Compose and Material 3.
@@ -27,9 +31,9 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Try without a router: a demo device with sample data shows every screen. It changes nothing and needs no network.
 
 **Home**
-- Live download and upload speed of the internet link. The graph shows download and upload rising from one baseline on a shared, labelled scale; press and drag to read any moment of the last two minutes.
+- Live download and upload speed of the internet link. The graph shows download and upload rising from one baseline on a shared, labelled scale and scrolls at a steady pace; press and drag to read any moment of the last two minutes.
 - How long the router takes to answer, next to its online status.
-- Uptime, clients, load, memory and flash usage, plus model and firmware.
+- Uptime, clients, load, memory and flash usage, plus model and firmware, and whether a newer OpenWrt release is out for the device.
 - Wi-Fi networks with their bands and connected device counts, and a join code (QR) for each.
 
 **Wi-Fi**
@@ -176,6 +180,8 @@ app/src/main/java/dev/openwrtmanager/app/
   clients/     Client list, blocking, reservations and DHCP pools
   firewall/    Port forwards, traffic rules and zones
   admin/       Services, logs, system settings, packages and backup
+  firmware/    Firmware update check against the public OpenWrt release list
+  demo/        The pretend router behind "Try without a router"
   editor/      Generic config editor model
   terminal/    Terminal session on top of the Termux emulator
   connection/  Connection state and reconnect
@@ -195,6 +201,7 @@ Changes are built by pure functions from a snapshot of the current config, so th
 | 4 | Network, clients, firewall, packages, services, logs, system, a generic config editor and a terminal | Done |
 | 5 | Material 3 redesign, readable speed graph, app icon, first release (0.1.0) | Done |
 | 6 | Faster Home, diagnostics, Wake-on-LAN, pausing a device, channel advice, data usage per device | Done |
+| 7 | Demo mode, Internet card with IPv6, IPv6-only uplinks, tabs you can swipe, a steadier speed graph, Wi-Fi link speed, firmware update check, new icon | Done |
 
 Known limits right now:
 
@@ -202,7 +209,7 @@ Known limits right now:
 - VLAN features need a DSA switch. Older swconfig devices keep the separate-bridge layout and the VLAN screens are hidden.
 - "Add a network from my router" has been tested in code but not yet on a real access point.
 - Each device is managed on its own. There is no "apply to all my access points" yet.
-- Firmware upgrades are out of scope.
+- Installing firmware upgrades is out of scope: the app only tells you when one is out and links to the download page.
 - This is a pre-release: blocking a device, port forwards, restoring a backup, installing packages and changing the root password have so far only been checked on test setups.
 
 ## License
