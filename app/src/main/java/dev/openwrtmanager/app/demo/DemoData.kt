@@ -319,6 +319,8 @@ internal object DemoData {
         return obj { put("values", values) }
     }
 
+    private val VPN_PEERS = listOf("ZGVtbyBwaG9uZSBwdWJsaWMsIG5vdCByZWFsIDAwMDM=", "ZGVtbyBsYXB0b3AgcHVibGljLCBub3QgcmVhbCAwMDQ=")
+
     private val NETWORK = listOf(
         Sec("loopback", "interface", mapOf("device" to "lo", "proto" to "static", "ipaddr" to "127.0.0.1", "netmask" to "255.0.0.0")),
         Sec("globals", "globals", mapOf("ula_prefix" to "fd00:db8:42::/48", "packet_steering" to "1")),
@@ -331,7 +333,28 @@ internal object DemoData {
         Sec("guest", "interface", mapOf("device" to "br-guest", "proto" to "static", "ipaddr" to "192.168.2.1", "netmask" to "255.255.255.0")),
         Sec("wan", "interface", mapOf("device" to "wan", "proto" to "pppoe", "username" to "demo@isp.example", "password" to "demo", "ipv6" to "auto")),
         Sec("wan6", "interface", mapOf("device" to "@wan", "proto" to "dhcpv6")),
+        Sec(
+            "wg0", "interface",
+            mapOf("proto" to "wireguard", "private_key" to VPN_ROUTER_PRIVATE, "listen_port" to "51820", "addresses" to listOf("10.7.0.1/24"), "owm_endpoint" to WAN_IP),
+        ),
+        Sec("owm_wgpeer_1", "wireguard_wg0", mapOf("description" to "Alex's phone", "public_key" to VPN_PEERS[0], "allowed_ips" to listOf("10.7.0.2/32"))),
+        Sec("owm_wgpeer_2", "wireguard_wg0", mapOf("description" to "Work laptop", "public_key" to VPN_PEERS[1], "allowed_ips" to listOf("10.7.0.3/32"))),
     )
+
+    // Made-up keys: valid in form only, they open nothing.
+    private const val VPN_ROUTER_PRIVATE = "ZGVtbyByb3V0ZXIgcHJpdmF0ZSwgbm90IHJlYWwgMDE="
+    const val VPN_ROUTER_PUBLIC = "ZGVtbyByb3V0ZXIgcHVibGljLCBub3QgcmVhbCAwMDI="
+
+    /** `date +%s` then `wg show wg0 dump` without its first line: the phone spoke 40 s ago, the laptop yesterday. */
+    fun vpnStatus(c: DemoClock): String {
+        val now = c.epochSeconds
+        val phoneIn = 2_400_000L + c.elapsedMs / 50
+        return buildString {
+            append(now).append('\n')
+            append(VPN_PEERS[0]).append("\t(none)\t198.51.100.77:41820\t10.7.0.2/32\t").append(now - 40).append('\t').append(phoneIn).append('\t').append(phoneIn * 3).append("\toff\n")
+            append(VPN_PEERS[1]).append("\t(none)\t192.0.2.14:51001\t10.7.0.3/32\t").append(now - 26 * 3600).append("\t18874368\t3145728\toff\n")
+        }
+    }
 
     private val WIRELESS = listOf(
         Sec("radio0", "wifi-device", mapOf("type" to "mac80211", "path" to "platform/soc/18000000.wifi", "band" to "2g", "channel" to "6", "htmode" to "HE20", "country" to "US")),
@@ -360,6 +383,10 @@ internal object DemoData {
         Sec(null, "forwarding", mapOf("src" to "lan", "dest" to "wan")),
         Sec(null, "forwarding", mapOf("src" to "guest", "dest" to "wan")),
         Sec(null, "forwarding", mapOf("src" to "iot", "dest" to "wan")),
+        Sec("vpn", "zone", mapOf("name" to "vpn", "input" to "ACCEPT", "output" to "ACCEPT", "forward" to "REJECT", "network" to listOf("wg0"))),
+        Sec("vpn_lan", "forwarding", mapOf("src" to "vpn", "dest" to "lan")),
+        Sec("vpn_wan", "forwarding", mapOf("src" to "vpn", "dest" to "wan")),
+        Sec("owm_wg_in", "rule", mapOf("name" to "Allow-WireGuard", "src" to "wan", "proto" to "udp", "dest_port" to "51820", "target" to "ACCEPT")),
         Sec(null, "rule", mapOf("name" to "Allow-DHCP-Renew", "src" to "wan", "proto" to "udp", "dest_port" to "68", "target" to "ACCEPT", "family" to "ipv4")),
         Sec(null, "rule", mapOf("name" to "Allow-Ping", "src" to "wan", "proto" to "icmp", "icmp_type" to "echo-request", "family" to "ipv4", "target" to "ACCEPT")),
         Sec(null, "rule", mapOf("name" to "Guest-DHCP-DNS", "src" to "guest", "proto" to "tcp udp", "dest_port" to "53 67", "target" to "ACCEPT")),

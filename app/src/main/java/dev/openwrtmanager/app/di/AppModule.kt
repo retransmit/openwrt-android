@@ -175,6 +175,14 @@ object WifiModule {
     }
 
     @Provides
+    fun vpnGatewayProvider(
+        connection: dev.openwrtmanager.app.connection.ConnectionManager,
+    ): dev.openwrtmanager.app.vpn.VpnGatewayProvider = dev.openwrtmanager.app.vpn.VpnGatewayProvider {
+        (connection.state.value as? dev.openwrtmanager.app.connection.ConnectionState.Online)
+            ?.let { dev.openwrtmanager.app.vpn.SshVpnGateway(it.ssh) }
+    }
+
+    @Provides
     fun diagnosticsGatewayProvider(
         connection: dev.openwrtmanager.app.connection.ConnectionManager,
     ): dev.openwrtmanager.app.admin.DiagnosticsGatewayProvider = dev.openwrtmanager.app.admin.DiagnosticsGatewayProvider {

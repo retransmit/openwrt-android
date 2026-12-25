@@ -38,7 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ private enum class NetworkSection(val label: String) {
     INTERFACES("Interfaces"),
     VLANS("VLANs"),
     DHCP("DHCP"),
+    VPN("VPN"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,15 +95,18 @@ private enum class NetworkSection(val label: String) {
 fun VlanScreen(
     viewModel: VlanViewModel = hiltViewModel(),
     extras: NetworkExtrasViewModel = hiltViewModel(),
+    vpn: VpnViewModel = hiltViewModel(),
     applyViewModel: ApplyViewModel = hiltViewModel(),
 ) {
     LifecycleResumeEffect(viewModel) {
         viewModel.load()
         extras.load()
+        vpn.load()
         onPauseOrDispose { }
     }
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val extrasUi by extras.ui.collectAsStateWithLifecycle()
+    val vpnUi by vpn.ui.collectAsStateWithLifecycle()
     val pager = rememberPagerState { NetworkSection.entries.size }
     val section = NetworkSection.entries[pager.currentPage]
     val scope = rememberCoroutineScope()
@@ -109,6 +114,7 @@ fun VlanScreen(
     var creating by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<VlanRow?>(null) }
     val dialogs = remember { ExtrasDialogs() }
+    var vpnDialog by remember { mutableStateOf<VpnDialog?>(null) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val review: (ChangeSet?) -> Boolean = { change ->
         if (change != null) {
@@ -118,6 +124,22 @@ fun VlanScreen(
             }
         }
         change != null
+    }
+    val reviewVpn: (ChangeSet?) -> Unit = { change ->
+        if (change != null) {
+            applyViewModel.review(change) {
+                vpn.applied(change)
+                vpn.load()
+                extras.load()
+            }
+        }
+    }
+    val pendingVpnReview = (vpnUi as? VpnUi.Ready)?.toReview
+    LaunchedEffect(pendingVpnReview) {
+        if (pendingVpnReview != null) {
+            vpn.reviewTaken()
+            reviewVpn(pendingVpnReview)
+        }
     }
 
     val offline = ui is VlanUi.Offline || extrasUi is ExtrasUi.Offline
@@ -133,18 +155,27 @@ fun VlanScreen(
                     text = { Text("Create VLAN") },
                 )
             }
+            val readyVpn = vpnUi as? VpnUi.Ready
+            if (section == NetworkSection.VPN && readyVpn?.server != null && readyVpn.toolInstalled) {
+                ExtendedFloatingActionButton(
+                    onClick = { if (!readyVpn.working) vpnDialog = VpnDialog.AddDevice },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text(if (readyVpn.working) "Making keys" else "Add device") },
+                )
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (!offline) {
                 val readyExtras = extrasUi as? ExtrasUi.Ready
                 val readyVlans = ui as? VlanUi.Ready
-                PrimaryTabRow(selectedTabIndex = pager.currentPage) {
+                PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage, edgePadding = 8.dp) {
                     NetworkSection.entries.forEach { item ->
                         val count = when (item) {
                             NetworkSection.INTERFACES -> readyExtras?.interfaces?.size
                             NetworkSection.VLANS -> readyVlans?.rows?.size
                             NetworkSection.DHCP -> readyExtras?.reservations?.size
+                            NetworkSection.VPN -> (vpnUi as? VpnUi.Ready)?.server?.peers?.size
                         }
                         Tab(
                             selected = section == item,
@@ -160,6 +191,7 @@ fun VlanScreen(
                 onRefresh = {
                     viewModel.load()
                     extras.load()
+                    vpn.load()
                 },
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -238,6 +270,26 @@ fun VlanScreen(
                                         onRemoveReservation = { review(extras.removeReservation(it)) },
                                     )
                                 }
+
+                                NetworkSection.VPN -> when (val v = vpnUi) {
+                                    VpnUi.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                                    VpnUi.Offline -> Unit
+                                    VpnUi.Failed -> StateNotice(
+                                        icon = Icons.Default.LinkOff,
+                                        title = "Could not read VPN settings",
+                                        detail = "The device did not answer as expected.",
+                                        actionLabel = "Try again",
+                                        onAction = vpn::load,
+                                    )
+                                    is VpnUi.Ready -> VpnSection(
+                                        v,
+                                        onInstall = vpn::installTool,
+                                        onSetUp = { vpnDialog = VpnDialog.SetUp },
+                                        onEditEndpoint = { vpnDialog = VpnDialog.Endpoint },
+                                        onRemoveDevice = { vpnDialog = VpnDialog.RemoveDevice(it) },
+                                        onRemoveServer = { vpnDialog = VpnDialog.RemoveServer },
+                                    )
+                                }
                             }
                         }
                     }
@@ -288,6 +340,9 @@ fun VlanScreen(
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
         )
+    }
+    (vpnUi as? VpnUi.Ready)?.let { v ->
+        VpnDialogsHost(v, vpnDialog, onClose = { vpnDialog = null }, vpn = vpn, review = reviewVpn)
     }
     ExtrasDialogsHost(dialogs, extras, review)
     ApplySheet(applyViewModel)
