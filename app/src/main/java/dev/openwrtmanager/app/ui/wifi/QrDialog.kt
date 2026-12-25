@@ -55,48 +55,14 @@ fun QrDialog(ssid: String, payload: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val matrix = remember(payload) { qrMatrix(payload) }
 
-    DisposableEffect(Unit) {
-        val window = context.findActivity()?.window
-        val previous = window?.attributes?.screenBrightness
-        window?.let { w ->
-            w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
-        }
-        onDispose {
-            if (window != null && previous != null) {
-                window.attributes = window.attributes.apply { screenBrightness = previous }
-            }
-        }
-    }
+    FullBrightness()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(ssid, maxLines = 2) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Always dark on white with a quiet zone in both themes so cameras scan reliably.
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                ) {
-                    Box(Modifier.fillMaxSize().padding(14.dp)) {
-                        Canvas(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Color.White)
-                                .semantics { contentDescription = "QR code to join $ssid" },
-                        ) {
-                            val cell = size.minDimension / matrix.size
-                            for (y in 0 until matrix.size) {
-                                for (x in 0 until matrix.size) {
-                                    if (matrix.dark[y * matrix.size + x]) {
-                                        drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                QrImage(matrix, "QR code to join $ssid")
                 Text(
                     "Point a phone camera at this code to join the network.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -114,6 +80,52 @@ fun QrDialog(ssid: String, payload: String, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+/** A QR code, always dark on white with a quiet zone in both themes so cameras scan reliably. */
+@Composable
+fun QrImage(matrix: QrMatrix, description: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White,
+        modifier = modifier.fillMaxWidth().aspectRatio(1f),
+    ) {
+        Box(Modifier.fillMaxSize().padding(14.dp)) {
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.White)
+                    .semantics { contentDescription = description },
+            ) {
+                val cell = size.minDimension / matrix.size
+                for (y in 0 until matrix.size) {
+                    for (x in 0 until matrix.size) {
+                        if (matrix.dark[y * matrix.size + x]) {
+                            drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Sets the screen to full brightness while shown, so cameras can read a code on it. */
+@Composable
+fun FullBrightness() {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val window = context.findActivity()?.window
+        val previous = window?.attributes?.screenBrightness
+        window?.let { w ->
+            w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
+        }
+        onDispose {
+            if (window != null && previous != null) {
+                window.attributes = window.attributes.apply { screenBrightness = previous }
+            }
+        }
+    }
 }
 
 private fun Context.findActivity(): Activity? {

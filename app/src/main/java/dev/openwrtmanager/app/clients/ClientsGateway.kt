@@ -112,15 +112,8 @@ class SshClientsGateway(private val ssh: SshExecutor) : ClientsGateway {
 
     override suspend fun installUsageTool(): Boolean = installPackage(DataUsage.PACKAGE, DataUsage.CHECK_COMMAND)
 
-    private suspend fun installPackage(name: String, check: String): Boolean {
-        val tool = dev.openwrtmanager.app.admin.parseTool(ssh.exec(dev.openwrtmanager.app.admin.DETECT_TOOL_COMMAND).stdout) ?: return false
-        val update = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.UPDATE, null) ?: return false
-        val install = dev.openwrtmanager.app.admin.packageCommand(tool, dev.openwrtmanager.app.admin.PackageAction.INSTALL, name) ?: return false
-        // The package lists may be missing after a reboot; fetch them first, then install.
-        ssh.exec("$update >/dev/null 2>&1", timeoutMs = 180_000)
-        ssh.exec("$install >/dev/null 2>&1", timeoutMs = 180_000)
-        return ssh.exec(check).exitCode == 0
-    }
+    private suspend fun installPackage(name: String, check: String): Boolean =
+        dev.openwrtmanager.app.admin.installRouterPackage(ssh, name, check)
 
     override suspend fun clock(): java.time.LocalDateTime? =
         ssh.exec(PausePlanner.CLOCK_COMMAND).takeIf { it.exitCode == 0 }?.stdout?.let(PausePlanner::parseClock)

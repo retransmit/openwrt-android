@@ -66,6 +66,8 @@ class DemoWalkTest {
         val packages = tool?.let { t -> step("packages") { admin.runPackage(t, PackageAction.LIST_INSTALLED, null) } }
         step("configs") { admin.configs().forEach { admin.loadConfig(it) } }
 
+        val vpn = step("vpn") { dev.openwrtmanager.app.vpn.SshVpnGateway(rec).read() }
+
         val diag = SshDiagnosticsGateway(rec)
         val diags = listOf(
             step("ping") { diag.run(DiagTool.PING, "1.1.1.1") },
@@ -90,6 +92,10 @@ class DemoWalkTest {
         assertTrue("scans", scans.all { it is dev.openwrtmanager.app.wifi.ChannelScan.Done })
         assertTrue("packages", (packages?.text ?: "").isNotBlank())
         assertEquals(setOf("Demo Home", "Demo Guest", "Demo IoT"), wifi!!.groups.map { it.ssid }.toSet())
+        assertTrue("vpn tool", vpn!!.toolInstalled)
+        assertEquals(listOf("Alex's phone", "Work laptop"), vpn.server!!.peers.map { it.name })
+        assertTrue("vpn key", dev.openwrtmanager.app.vpn.WireGuard.isKey(vpn.serverPublicKey!!))
+        assertEquals(2, vpn.status.peers.size)
     }
 
     @Test fun counters_grow_with_time() = runBlocking {

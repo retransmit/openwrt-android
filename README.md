@@ -64,6 +64,7 @@ If you installed a development build before, uninstall it first: it is signed wi
 - Interfaces with their state, addresses, traffic and uptime.
 - DHCP pools: change the range and lease time of each network.
 - Address reservations: give a device the same address every time.
+- A WireGuard VPN server, to reach your home network from anywhere. The app installs wireguard-tools, sets up the server with its own firewall zone and port, and adds devices with a QR code for the WireGuard app. Each device gets "all traffic" or "home network only". Keys are made on the router, and a device's private key is shown once and never saved. The list shows when each device last connected and how much it sent and received. It warns when the router sits behind another router or carrier-grade NAT, where the port must also be forwarded upstream or cannot be reached at all.
 
 **Clients**
 - Every device the router knows about, wired and wireless, merged from DHCP leases, the Wi-Fi association lists and the router's neighbour table, with names from LuCI's host hints.
@@ -202,6 +203,7 @@ Changes are built by pure functions from a snapshot of the current config, so th
 | 5 | Material 3 redesign, readable speed graph, app icon, first release (0.1.0) | Done |
 | 6 | Faster Home, diagnostics, Wake-on-LAN, pausing a device, channel advice, data usage per device | Done |
 | 7 | Demo mode, Internet card with IPv6, IPv6-only uplinks, tabs you can swipe, a steadier speed graph, Wi-Fi link speed, firmware update check, new icon | Done |
+| 8 | WireGuard VPN server | Done |
 
 Known limits right now:
 
