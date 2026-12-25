@@ -94,7 +94,7 @@ class VpnViewModel @Inject constructor(
                     server = read.server,
                     devices = read.server?.peers.orEmpty().map { VpnDevice(it, it.publicKey?.let(read.status.peers::get)) },
                     routerNow = read.status.now,
-                    suggestedEndpoint = read.server?.endpoint ?: read.wanAddress.orEmpty(),
+                    suggestedEndpoint = WireGuard.suggestedEndpoint(read.server?.endpoint, read.wanAddress),
                     message = previous?.message,
                     toReview = previous?.toReview,
                     newDevice = previous?.newDevice,

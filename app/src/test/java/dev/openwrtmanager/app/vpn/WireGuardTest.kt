@@ -134,6 +134,15 @@ class WireGuardTest {
     }
 
     @Test
+    fun the_suggested_address_drops_the_prefix_length() {
+        // The router reports its internet address with the network size, as 192.168.0.210/24.
+        assertEquals("192.168.0.210", WireGuard.suggestedEndpoint(null, "192.168.0.210/24"))
+        assertEquals(EndpointKind.PRIVATE, WireGuard.endpointKind(WireGuard.suggestedEndpoint(null, "192.168.0.210/24")))
+        assertEquals("vpn.example.org", WireGuard.suggestedEndpoint("vpn.example.org", "192.168.0.210/24"))
+        assertEquals("", WireGuard.suggestedEndpoint(null, null))
+    }
+
+    @Test
     fun endpoints_are_classified() {
         assertEquals(EndpointKind.PRIVATE, WireGuard.endpointKind("192.168.0.210"))
         assertEquals(EndpointKind.PRIVATE, WireGuard.endpointKind("10.1.2.3"))

@@ -63,7 +63,7 @@ class VpnViewModelTest {
                 network = network,
                 firewall = firewall,
                 usedSubnets = listOf("192.168.1.0/24"),
-                wanAddress = "192.168.0.210",
+                wanAddress = "192.168.0.210/24",
                 server = server,
                 serverPublicKey = server?.let { routerPublic },
                 status = VpnStatus(1_000L, mapOf(peerPublic to PeerStatus(940L, 10, 20))),

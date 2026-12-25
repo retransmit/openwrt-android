@@ -171,6 +171,10 @@ object WireGuard {
         )
     }
 
+    /** What the setup form offers: the stored address, else the router's internet address without its prefix length. */
+    fun suggestedEndpoint(stored: String?, wanAddress: String?): String =
+        stored ?: wanAddress?.substringBefore('/').orEmpty()
+
     fun endpointKind(host: String): EndpointKind {
         val text = host.trim()
         if (text.isEmpty() || text.length > 253) return EndpointKind.INVALID
