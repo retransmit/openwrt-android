@@ -72,7 +72,11 @@ object BlockPlanner {
                 stored.forEach { batch.delList(F, SET, "entry", it) }
             }
         }
-        return ChangeSet.of("Unblock device", listOf("Unblock $deviceName ($target)"), batch)
+        // A firewall reload adds set elements but never removes them, so the MAC would stay in the live
+        // set and come back with the next block. Taken out by hand once the change is committed; the
+        // MAC is checked above, and a missing set is fine.
+        val dropLive = "nft delete element inet fw4 $SET '{ ${target.lowercase()} }' 2>/dev/null; true"
+        return ChangeSet.of("Unblock device", listOf("Unblock $deviceName ($target)"), batch, afterReload = dropLive.takeIf { stored.isNotEmpty() })
     }
 
     /**
