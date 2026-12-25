@@ -71,6 +71,8 @@ internal val DEMO_ANSWERS: List<DemoAnswer> = listOf(
     exact(dev.openwrtmanager.app.vpn.WireGuard.CHECK_COMMAND) { "" },
     exact(dev.openwrtmanager.app.vpn.WireGuard.publicKeyCommand("wg0")) { DemoData.VPN_ROUTER_PUBLIC + "\n" },
     exact(dev.openwrtmanager.app.vpn.WireGuard.statusCommand("wg0")) { DemoData.vpnStatus(it) },
+    exact(dev.openwrtmanager.app.vpn.WireGuard.HANDLERS_COMMAND) { "{\"dhcp\":{},\"static\":{},\"wireguard\":{}}\n" },
+    exact(dev.openwrtmanager.app.vpn.WireGuard.upCommand("wg0")) { "true\n" },
     exact(PausePlanner.CLOCK_COMMAND) { DemoData.clock(it) },
     exact(SteeringClient.STATUS_COMMAND) { "OWM_INSTALLED\nOWM_RUNNING\n" },
     exact(SteeringClient.PACKAGE_MANAGER_COMMAND) { "apk\n" },

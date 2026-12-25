@@ -51,12 +51,15 @@ class VpnViewModelTest {
         var installed = true
         var network = UciConfig("network", baseNetwork)
         var installs = 0
+        var loaded = true
+        var restarts = 0
         var keys = mutableListOf(KeyPair(peerPrivate, peerPublic))
 
         override suspend fun read(): VpnReading {
             val server = WireGuard.serverOf(network, firewall)
             return VpnReading(
                 toolInstalled = installed,
+                handlerLoaded = installed && loaded,
                 network = network,
                 firewall = firewall,
                 usedSubnets = listOf("192.168.1.0/24"),
@@ -64,12 +67,18 @@ class VpnViewModelTest {
                 server = server,
                 serverPublicKey = server?.let { routerPublic },
                 status = VpnStatus(1_000L, mapOf(peerPublic to PeerStatus(940L, 10, 20))),
+                serverUp = server?.let { installed && loaded },
             )
         }
 
         override suspend fun installTool(): Boolean {
             installs++
             installed = true
+            return true
+        }
+
+        override suspend fun restartNetwork(): Boolean {
+            restarts++
             return true
         }
 
@@ -159,6 +168,22 @@ class VpnViewModelTest {
         vm.reviewTaken()
         vm.applied(vm.removeDevice(ready(vm).devices.single().peer)!!)
         assertNull(ready(vm).newDevice)
+    }
+
+    @Test
+    fun a_fresh_install_asks_for_a_network_restart() {
+        gateway.network = UciConfig("network", withServer)
+        gateway.loaded = false
+        val vm = viewModel()
+        assertTrue(ready(vm).toolInstalled)
+        assertFalse(ready(vm).handlerLoaded)
+        assertEquals(false, ready(vm).serverUp)
+        vm.restartNetwork()
+        assertEquals(1, gateway.restarts)
+        assertTrue(ready(vm).restarting)
+        // A second tap while it restarts does nothing.
+        vm.restartNetwork()
+        assertEquals(1, gateway.restarts)
     }
 
     @Test

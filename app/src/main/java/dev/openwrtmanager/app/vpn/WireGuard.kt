@@ -76,6 +76,23 @@ object WireGuard {
      */
     const val CHECK_COMMAND = "command -v wg >/dev/null && { [ -e /lib/netifd/proto/wireguard.sh ] || [ -e /lib/netifd/proto/wireguard.uc ]; }"
 
+    /** The protocols netifd has loaded. It looks for them only when it starts, so a fresh install is missing here until then. */
+    const val HANDLERS_COMMAND = "ubus call network get_proto_handlers"
+
+    /**
+     * Restarts netifd so it loads the WireGuard handler. Detached, so it finishes after this SSH session
+     * drops with the rest of the network. Not a config change: nothing to undo.
+     */
+    const val RESTART_NETWORK_COMMAND = "setsid sh -c 'sleep 2; /etc/init.d/network restart' >/dev/null 2>&1 </dev/null &"
+
+    fun handlerLoaded(handlersJson: String): Boolean = Regex("\"wireguard\"\\s*:").containsMatchIn(handlersJson)
+
+    /** "true" when [iface] is up. */
+    fun upCommand(iface: String): String {
+        require(IDENT.matches(iface)) { "bad interface: $iface" }
+        return "ubus call network.interface.$iface status | jsonfilter -e @.up"
+    }
+
     /** A new private key, then its public key, one per line. */
     const val KEY_PAIR_COMMAND = "k=\$(wg genkey) && echo \"\$k\" && echo \"\$k\" | wg pubkey"
 
@@ -226,7 +243,8 @@ object WireGuard {
             if (lanZone != null) "VPN devices can reach your home network and the internet" else "VPN devices can reach the internet",
             "Open UDP port $port to the internet",
         )
-        return Planned.Ready(ChangeSet.of("Set up VPN", summary, batch, checkInterfaces = listOf(IFACE)))
+        // No health check: it also expects DHCP, which a VPN never has. The VPN tab shows whether wg0 is up.
+        return Planned.Ready(ChangeSet.of("Set up VPN", summary, batch))
     }
 
     fun addPeer(server: VpnServer, name: String, publicKey: String): PeerPlan {

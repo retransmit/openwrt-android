@@ -76,7 +76,7 @@ class WireGuardTest {
             change.batch.script().lines(),
         )
         assertTrue(change.mayDropConnection)
-        assertEquals(listOf("wg0"), change.checkInterfaces)
+        assertEquals(emptyList<String>(), change.checkInterfaces)
     }
 
     @Test
@@ -312,6 +312,14 @@ class WireGuardTest {
         assertEquals("10.7.0.0/24", WireGuard.rangeOf("10.7.0.1/24"))
         assertEquals("10.7.0.0/25", WireGuard.rangeOf("10.7.0.1/25"))
         assertNull(WireGuard.rangeOf("fd00::1/64"))
+    }
+
+    @Test
+    fun a_fresh_install_is_not_loaded_until_netifd_restarts() {
+        // From a real snapshot router just after installing wireguard-tools.
+        val before = "{\n\t\"dhcp\": {\n\t\t\"validate\": {}\n\t},\n\t\"static\": {\n\t\t\"validate\": {}\n\t}\n}"
+        assertFalse(WireGuard.handlerLoaded(before))
+        assertTrue(WireGuard.handlerLoaded(before.replace("\"static\"", "\"wireguard\"")))
     }
 
     @Test

@@ -78,6 +78,7 @@ internal fun handshakeText(lastHandshake: Long?, now: Long?): String {
 internal fun VpnSection(
     state: VpnUi.Ready,
     onInstall: () -> Unit,
+    onRestartNetwork: () -> Unit,
     onSetUp: () -> Unit,
     onEditEndpoint: () -> Unit,
     onRemoveDevice: (VpnPeer) -> Unit,
@@ -98,6 +99,24 @@ internal fun VpnSection(
                         Text("Installing")
                     } else {
                         Text("Install WireGuard")
+                    }
+                }
+            }
+
+            !state.handlerLoaded -> SectionCard(label = "WireGuard VPN") {
+                Text(
+                    "WireGuard is installed, but the router only loads it when its networking starts. " +
+                        "Restart the networking to finish: Wi-Fi and wired devices drop for a few seconds, and this app reconnects." +
+                        if (server != null) " Until then the VPN on ${server.iface} cannot run." else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = onRestartNetwork, enabled = !state.restarting) {
+                    if (state.restarting) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Restarting")
+                    } else {
+                        Text("Restart networking")
                     }
                 }
             }
@@ -123,6 +142,14 @@ internal fun VpnSection(
                     ListRow(title = "Address range", detail = server.address?.let(WireGuard::rangeOf) ?: "Unknown", monoDetail = true)
                     RowDivider()
                     ListRow(title = "Interface", detail = server.iface + (server.zone?.let { ", firewall zone $it" } ?: ""), monoDetail = true)
+                }
+                if (state.serverUp == false) {
+                    BannerCard(
+                        "The router has the VPN settings, but ${server.iface} did not start, so devices cannot connect. Pull down to check again; if it stays down, look in More, then Logs.",
+                        title = "VPN is not running",
+                        icon = Icons.Default.Warning,
+                        tone = BannerTone.ERROR,
+                    )
                 }
                 server.endpoint?.let(VpnViewModel::endpointNote)?.let { note ->
                     BannerCard(note, title = "May not be reachable from outside", icon = Icons.Default.Warning, tone = BannerTone.WARNING)
@@ -307,6 +334,7 @@ internal sealed interface VpnDialog {
     data object Endpoint : VpnDialog
     data object AddDevice : VpnDialog
     data object RemoveServer : VpnDialog
+    data object RestartNetwork : VpnDialog
     data class RemoveDevice(val peer: VpnPeer) : VpnDialog
 }
 
@@ -331,6 +359,18 @@ internal fun VpnDialogsHost(
             onClose()
             vpn.addDevice(name, mode)
         }
+        VpnDialog.RestartNetwork -> AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text("Restart networking?") },
+            text = { Text("Every network on the router goes down and comes back. Wi-Fi and wired devices drop for a few seconds, and this app reconnects. No settings change.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClose()
+                    vpn.restartNetwork()
+                }) { Text("Restart") }
+            },
+            dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+        )
         VpnDialog.RemoveServer -> AlertDialog(
             onDismissRequest = onClose,
             title = { Text("Remove the VPN?") },

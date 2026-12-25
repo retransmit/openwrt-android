@@ -156,7 +156,7 @@ fun VlanScreen(
                 )
             }
             val readyVpn = vpnUi as? VpnUi.Ready
-            if (section == NetworkSection.VPN && readyVpn?.server != null && readyVpn.toolInstalled) {
+            if (section == NetworkSection.VPN && readyVpn?.server != null && readyVpn.handlerLoaded) {
                 ExtendedFloatingActionButton(
                     onClick = { if (!readyVpn.working) vpnDialog = VpnDialog.AddDevice },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -284,6 +284,7 @@ fun VlanScreen(
                                     is VpnUi.Ready -> VpnSection(
                                         v,
                                         onInstall = vpn::installTool,
+                                        onRestartNetwork = { vpnDialog = VpnDialog.RestartNetwork },
                                         onSetUp = { vpnDialog = VpnDialog.SetUp },
                                         onEditEndpoint = { vpnDialog = VpnDialog.Endpoint },
                                         onRemoveDevice = { vpnDialog = VpnDialog.RemoveDevice(it) },

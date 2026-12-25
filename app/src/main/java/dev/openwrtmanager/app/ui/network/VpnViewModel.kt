@@ -18,6 +18,7 @@ import dev.openwrtmanager.app.vpn.VpnServer
 import dev.openwrtmanager.app.vpn.WireGuard
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,10 @@ sealed interface VpnUi {
 
     data class Ready(
         val toolInstalled: Boolean,
+        /** False right after installing: the router's networking must restart before WireGuard runs. */
+        val handlerLoaded: Boolean,
+        /** Whether the server's interface is up; null when there is no server. */
+        val serverUp: Boolean?,
         val server: VpnServer?,
         val devices: List<VpnDevice>,
         /** The router's clock when the status was read, in seconds; null when unknown. */
@@ -45,6 +50,8 @@ sealed interface VpnUi {
         /** What the setup form offers as the address devices connect to. */
         val suggestedEndpoint: String,
         val installing: Boolean = false,
+        /** The router's networking is restarting; the tab reads it again once that is over. */
+        val restarting: Boolean = false,
         /** Keys are being made on the router. */
         val working: Boolean = false,
         val message: String? = null,
@@ -82,6 +89,8 @@ class VpnViewModel @Inject constructor(
                 val previous = _ui.value as? VpnUi.Ready
                 _ui.value = VpnUi.Ready(
                     toolInstalled = read.toolInstalled,
+                    handlerLoaded = read.handlerLoaded,
+                    serverUp = read.serverUp,
                     server = read.server,
                     devices = read.server?.peers.orEmpty().map { VpnDevice(it, it.publicKey?.let(read.status.peers::get)) },
                     routerNow = read.status.now,
@@ -89,6 +98,7 @@ class VpnViewModel @Inject constructor(
                     message = previous?.message,
                     toReview = previous?.toReview,
                     newDevice = previous?.newDevice,
+                    restarting = previous?.restarting ?: false,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -111,6 +121,26 @@ class VpnViewModel @Inject constructor(
                 false
             }
             update { it.copy(installing = false, message = if (ok) null else "Could not install WireGuard. Check that the router can reach the internet.") }
+            load()
+        }
+    }
+
+    /** Restarts the router's networking so it loads WireGuard, then reads the tab again once it is back. */
+    fun restartNetwork() {
+        val gateway = gateways.current() ?: return
+        if ((_ui.value as? VpnUi.Ready)?.restarting == true) return
+        update { it.copy(restarting = true) }
+        viewModelScope.launch {
+            val sent = try {
+                gateway.restartNetwork()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The session may drop as the network goes down, before the answer arrives.
+                true
+            }
+            if (sent) delay(RESTART_WAIT_MS)
+            update { it.copy(restarting = false, message = if (sent) null else "The router did not restart its networking. Try again.") }
             load()
         }
     }
@@ -205,6 +235,9 @@ class VpnViewModel @Inject constructor(
     private fun update(change: (VpnUi.Ready) -> VpnUi.Ready) = _ui.update { if (it is VpnUi.Ready) change(it) else it }
 
     companion object {
+        /** About how long OpenWrt takes to bring its interfaces back after a network restart. */
+        const val RESTART_WAIT_MS = 20_000L
+
         fun problemText(problem: VpnProblem): String = when (problem) {
             VpnProblem.BAD_PORT -> "Use a single port from 1 to 65535."
             VpnProblem.BAD_ENDPOINT -> "Use an address like 203.0.113.5 or a name like home.example.org, without a port."
