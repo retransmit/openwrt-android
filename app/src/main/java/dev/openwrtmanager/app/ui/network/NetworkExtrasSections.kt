@@ -286,10 +286,24 @@ private fun bytes(value: Long): String = when {
 internal class ExtrasDialogs {
     var pool by mutableStateOf<Pool?>(null)
     var reservation by mutableStateOf<Reservation?>(null)
+    var internet by mutableStateOf(false)
 }
 
 @Composable
 internal fun ExtrasDialogsHost(dialogs: ExtrasDialogs, viewModel: NetworkExtrasViewModel, review: (ChangeSet?) -> Boolean) {
+    val wan = (viewModel.ui.value as? ExtrasUi.Ready)?.wan
+    if (dialogs.internet && wan != null) {
+        InternetEditDialog(wan, onDismiss = { dialogs.internet = false }) { input ->
+            val change = viewModel.editInternet(input)
+            if (change != null) {
+                dialogs.internet = false
+                review(change)
+            } else if ((viewModel.ui.value as? ExtrasUi.Ready)?.message == null) {
+                // Nothing to change.
+                dialogs.internet = false
+            }
+        }
+    }
     dialogs.pool?.let { pool ->
         PoolDialog(pool, onDismiss = { dialogs.pool = null }) { start, limit, lease ->
             val change = viewModel.editPool(pool, start, limit, lease)
@@ -323,7 +337,7 @@ internal fun ExtrasDialogsHost(dialogs: ExtrasDialogs, viewModel: NetworkExtrasV
 
 /** How the router reaches the internet, with a read-only connection test. */
 @Composable
-internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit) {
+internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit, onEdit: () -> Unit = {}) {
     val link = state.internet
     SectionCard(label = "Internet") {
         when {
@@ -332,11 +346,14 @@ internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            link == null -> Text(
-                "This device has no way out to the internet: no interface has a default route.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            link == null -> {
+                Text(
+                    "This device has no way out to the internet: no interface has a default route.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.wan != null) OutlinedButton(onClick = onEdit) { Text("Edit internet settings") }
+            }
             else -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconBadge(if (link.throughLan) Icons.Outlined.Lan else Icons.Outlined.Public)
@@ -367,8 +384,11 @@ internal fun InternetCard(state: ExtrasUi.Ready, onTest: () -> Unit) {
                     MonoText(details.joinToString("\n"), color = MaterialTheme.colorScheme.onSurfaceVariant, size = 12.sp, maxLines = 8)
                 }
                 InternetTestResult(state.test)
-                OutlinedButton(onClick = onTest, enabled = state.test != InternetTestState.Running) {
-                    Text(if (state.test is InternetTestState.Done) "Test again" else "Test connection")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onTest, enabled = state.test != InternetTestState.Running) {
+                        Text(if (state.test is InternetTestState.Done) "Test again" else "Test connection")
+                    }
+                    if (state.wan != null) OutlinedButton(onClick = onEdit) { Text("Edit") }
                 }
             }
         }

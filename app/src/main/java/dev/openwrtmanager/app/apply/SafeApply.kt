@@ -96,10 +96,29 @@ class SafeApply(
 
         val giveUpAt = commitAt + rollbackSeconds * 1_000L + GIVE_UP_AFTER_TIMER_MS
         var lastError: Throwable = IllegalStateException("The change was neither confirmed nor undone")
+        // The change's own check must pass before it may be confirmed; null while it has not run yet.
+        // It has to finish well inside the router's timer, or the confirm could come too late.
+        val check = change.verify?.takeIf { mayConfirm }
+        var passed: Boolean? = if (check == null) true else null
+        val checkBy = commitAt + rollbackSeconds * 1_000L - CHECK_MARGIN_MS
         while (true) {
+            if (passed == null && check != null) {
+                val left = checkBy - time.nowMillis()
+                if (left <= 0) {
+                    passed = false
+                } else {
+                    try {
+                        passed = ssh.exec(check.command, timeoutMs = left).exitCode == 0
+                    } catch (e: SshError) {
+                        lastError = e
+                        delay(RETRY_MS)
+                        continue
+                    }
+                }
+            }
             try {
                 val answer = withTimeoutOrNull(ATTEMPT_MS) {
-                    ssh.exec(ApplyScripts.resolve(token, mayConfirm), timeoutMs = 8_000).stdout
+                    ssh.exec(ApplyScripts.resolve(token, mayConfirm && passed == true), timeoutMs = 8_000).stdout
                 }
                 when {
                     answer == null -> lastError = SshError.Timeout()
@@ -107,7 +126,7 @@ class SafeApply(
                         onPhase(ApplyPhase.Confirming)
                         return ApplyOutcome.Applied
                     }
-                    "OWM_REVERTED" in answer -> return ApplyOutcome.RolledBack
+                    "OWM_REVERTED" in answer -> return if (passed == false && check != null) ApplyOutcome.CheckFailed(check.failure) else ApplyOutcome.RolledBack
                     // Gone without a verdict: for example the router rebooted. Do not guess.
                     "OWM_ABSENT" in answer -> return ApplyOutcome.Unknown(IllegalStateException("The router has no record of this change"))
                     // OWM_BUSY (being undone right now) or OWM_NOT_ARMED: ask again.
@@ -128,6 +147,9 @@ class SafeApply(
         private const val ATTEMPT_MS = 15_000L
         private const val DISRUPTIVE_HOLD_OFF_MS = 8_000L
         private const val QUIET_HOLD_OFF_MS = 2_000L
+
+        /** A change's check must be done this long before the router's timer fires. */
+        private const val CHECK_MARGIN_MS = 10_000L
 
         /** After its timer fires the router needs to reload, and the phone may need to rejoin Wi-Fi. */
         private const val GIVE_UP_AFTER_TIMER_MS = 120_000L

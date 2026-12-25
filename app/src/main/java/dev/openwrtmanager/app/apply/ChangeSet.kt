@@ -3,6 +3,13 @@ package dev.openwrtmanager.app.apply
 import dev.openwrtmanager.app.uci.UciBatch
 
 /**
+ * A check the router must pass before the change is confirmed, for changes whose mistakes the undo
+ * timer cannot see: a bad internet setting leaves the LAN, and so the app's own connection, untouched.
+ * [command] is shell the app builds, never user text; exit 0 passes. [failure] says what went wrong.
+ */
+data class ChangeCheck(val command: String, val failure: String)
+
+/**
  * One reviewable change to router config.
  * [summary] is shown to the user in plain words and must never contain a password.
  */
@@ -24,6 +31,8 @@ data class ChangeSet(
      * rollback. Never user text.
      */
     val afterReload: String? = null,
+    /** When set, the change is confirmed only if this passes; otherwise the router's timer undoes it. */
+    val verify: ChangeCheck? = null,
 ) {
     fun isEmpty(): Boolean = batch.isEmpty()
 
@@ -39,7 +48,8 @@ data class ChangeSet(
             checkInterfaces: List<String> = emptyList(),
             restartFirewall: Boolean = false,
             afterReload: String? = null,
-        ): ChangeSet = ChangeSet(title, summary, batch, batch.configs.any { it in DISRUPTIVE }, checkInterfaces, restartFirewall, afterReload)
+            verify: ChangeCheck? = null,
+        ): ChangeSet = ChangeSet(title, summary, batch, batch.configs.any { it in DISRUPTIVE }, checkInterfaces, restartFirewall, afterReload, verify)
     }
 }
 
@@ -55,6 +65,9 @@ sealed interface ApplyOutcome {
 
     /** The router undid the change by itself, and that was verified. */
     data object RolledBack : ApplyOutcome
+
+    /** The change's own check failed, so it was not confirmed and the router undid it. [reason] is the check's failure text. */
+    data class CheckFailed(val reason: String) : ApplyOutcome
 
     /** Nothing was committed. */
     data class Rejected(val reason: String) : ApplyOutcome

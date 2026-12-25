@@ -102,6 +102,41 @@ class NetworkExtrasViewModelTest {
     }
 
     @Test
+    fun the_internet_link_can_be_edited_with_a_check_that_it_still_works() {
+        gateway.internet = link
+        val vm = viewModel()
+        assertEquals(dev.openwrtmanager.app.router.WanProto.DHCP, ready(vm).wan?.proto)
+        assertEquals("wan", ready(vm).wanIface)
+        val change = vm.editInternet(dev.openwrtmanager.app.router.WanInput(dev.openwrtmanager.app.router.WanProto.PPPOE, username = "me@isp", password = "pw"))!!
+        assertEquals("Change internet settings", change.title)
+        assertTrue(change.verify!!.command.contains("network.interface.wan status"))
+        assertTrue(change.summary.none { "pw" in it.split(' ') })
+        // Nothing changed: no review at all.
+        assertNull(vm.editInternet(dev.openwrtmanager.app.router.WanInput(dev.openwrtmanager.app.router.WanProto.DHCP)))
+        assertNull(ready(vm).message)
+    }
+
+    @Test
+    fun a_bad_edit_is_explained() {
+        gateway.internet = link
+        val vm = viewModel()
+        assertNull(vm.editInternet(dev.openwrtmanager.app.router.WanInput(dev.openwrtmanager.app.router.WanProto.PPPOE, username = "me@isp")))
+        assertEquals(wanProblemText(dev.openwrtmanager.app.router.WanProblem.NEED_PASSWORD), ready(vm).message)
+    }
+
+    @Test
+    fun an_access_point_has_nothing_to_edit() {
+        gateway.internet = link.copy(iface = "lan", throughLan = true)
+        assertNull(ready(viewModel()).wan)
+    }
+
+    @Test
+    fun a_router_with_no_way_out_can_still_fix_its_internet_settings() {
+        gateway.internet = null
+        assertEquals("wan", ready(viewModel()).wanIface)
+    }
+
+    @Test
     fun a_failed_internet_read_keeps_the_rest_of_the_tab() {
         gateway.internetFailure = IllegalStateException("boom")
         val state = ready(viewModel())

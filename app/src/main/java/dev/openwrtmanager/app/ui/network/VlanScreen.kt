@@ -224,7 +224,7 @@ fun VlanScreen(
                                         onAction = extras::load,
                                     )
                                     is ExtrasUi.Ready -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        InternetCard(e, onTest = extras::testInternet)
+                                        InternetCard(e, onTest = extras::testInternet, onEdit = { dialogs.internet = true })
                                         InterfacesSection(e, onEditPool = { dialogs.pool = it })
                                     }
                                 }
