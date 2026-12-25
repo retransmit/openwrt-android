@@ -100,6 +100,15 @@ object WireGuard {
         return "date +%s; wg show $iface dump 2>/dev/null | tail -n +2"
     }
 
+    /**
+     * netifd reads a WireGuard interface's peers only when the interface comes up, so a device added
+     * or removed takes effect, and a removed one loses access, only after this. Devices reconnect within seconds.
+     */
+    fun restartCommand(iface: String): String {
+        require(IDENT.matches(iface)) { "bad interface: $iface" }
+        return "ifup $iface"
+    }
+
     fun parseKeyPair(text: String): KeyPair? {
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.size != 2 || !lines.all(::isKey)) return null
@@ -232,12 +241,13 @@ object WireGuard {
             .set(N, section, "description", label)
             .set(N, section, "public_key", publicKey)
             .addList(N, section, "allowed_ips", "$address/32")
-        return PeerPlan.Ready(ChangeSet.of("Add VPN device", listOf("Add $label to the VPN at $address"), batch), address)
+        return PeerPlan.Ready(ChangeSet.of("Add VPN device", listOf("Add $label to the VPN at $address"), batch, afterReload = restartCommand(server.iface)), address)
     }
 
     fun removePeer(server: VpnServer, peer: VpnPeer): ChangeSet {
         require(peer in server.peers) { "not a device of ${server.iface}" }
-        return ChangeSet.of("Remove VPN device", listOf("Remove ${peer.name ?: peer.address ?: "the device"} from the VPN"), UciBatch().delete(N, peer.section))
+        val summary = listOf("Remove ${peer.name ?: peer.address ?: "the device"} from the VPN")
+        return ChangeSet.of("Remove VPN device", summary, UciBatch().delete(N, peer.section), afterReload = restartCommand(server.iface))
     }
 
     fun setEndpoint(server: VpnServer, host: String): Planned<VpnProblem> {

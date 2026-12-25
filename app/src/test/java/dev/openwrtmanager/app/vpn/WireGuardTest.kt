@@ -197,6 +197,7 @@ class WireGuardTest {
             planned.change.batch.script().lines(),
         )
         assertEquals(listOf("Add Tablet to the VPN at 10.7.0.3"), planned.change.summary)
+        assertEquals("ifup wg0", planned.change.afterReload)
     }
 
     @Test
@@ -260,6 +261,8 @@ class WireGuardTest {
         val change = WireGuard.removePeer(server, server.peers[0])
         assertEquals(listOf("delete network.p1"), change.batch.script().lines())
         assertEquals(listOf("Remove Phone from the VPN"), change.summary)
+        // Without a restart the live interface keeps the removed key and the device could still connect.
+        assertEquals("ifup wg0", change.afterReload)
     }
 
     @Test
