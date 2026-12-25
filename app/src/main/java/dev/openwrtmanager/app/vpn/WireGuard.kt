@@ -70,8 +70,11 @@ sealed interface PeerPlan {
 object WireGuard {
     const val PACKAGE = "wireguard-tools"
 
-    /** The `wg` tool and netifd's handler for WireGuard interfaces, which both come with the package. */
-    const val CHECK_COMMAND = "command -v wg >/dev/null && [ -e /lib/netifd/proto/wireguard.sh ]"
+    /**
+     * The `wg` tool and netifd's handler for WireGuard interfaces, which both come with the package.
+     * The handler is a shell script on older releases and a ucode file on newer ones and snapshots.
+     */
+    const val CHECK_COMMAND = "command -v wg >/dev/null && { [ -e /lib/netifd/proto/wireguard.sh ] || [ -e /lib/netifd/proto/wireguard.uc ]; }"
 
     /** A new private key, then its public key, one per line. */
     const val KEY_PAIR_COMMAND = "k=\$(wg genkey) && echo \"\$k\" && echo \"\$k\" | wg pubkey"
