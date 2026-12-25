@@ -13,7 +13,7 @@ fun outcomeMessage(outcome: ApplyOutcome): OutcomeMessage = when (outcome) {
     )
     is ApplyOutcome.CheckFailed -> OutcomeMessage(
         "Change undone",
-        outcome.reason + " So the router went back to its previous settings by itself. Nothing was lost.",
+        outcome.reason + " It went back to its previous settings by itself, so nothing was lost.",
     )
     is ApplyOutcome.Rejected -> OutcomeMessage("Not applied", "The router refused the change. Nothing was changed.", outcome.reason)
     is ApplyOutcome.ForeignChanges -> OutcomeMessage(
