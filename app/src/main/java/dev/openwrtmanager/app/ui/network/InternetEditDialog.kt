@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,8 +46,9 @@ internal fun InternetEditDialog(current: WanSettings, onDismiss: () -> Unit, onR
     var address by rememberSaveable { mutableStateOf(current.address.orEmpty()) }
     var gateway by rememberSaveable { mutableStateOf(current.gateway.orEmpty()) }
     var username by rememberSaveable { mutableStateOf(current.username.orEmpty()) }
-    var password by rememberSaveable { mutableStateOf("") }
-    var showPassword by rememberSaveable { mutableStateOf(false) }
+    // In memory only: saved screen state can be written to disk, and this is a password.
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var vlan by rememberSaveable { mutableStateOf(current.vlan?.toString().orEmpty()) }
     var ownDns by rememberSaveable { mutableStateOf(current.dns.isNotEmpty()) }
     var dns by rememberSaveable { mutableStateOf(current.dns.joinToString(", ")) }
