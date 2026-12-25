@@ -47,6 +47,9 @@ sealed interface ExtrasUi {
         val internet: InternetLink? = null,
         val internetRead: Boolean = true,
         val test: InternetTestState = InternetTestState.Idle,
+        /** The internet link's settings, when they can be edited here; null on an access point or an unusual link. */
+        val wan: dev.openwrtmanager.app.router.WanSettings? = null,
+        val wanIface: String? = null,
     ) : ExtrasUi
 }
 
@@ -81,12 +84,24 @@ class NetworkExtrasViewModel @Inject constructor(
                 config = deviceConfig
                 val pools = DhcpPools.pools(deviceConfig.dhcp, deviceConfig.network).associateBy { it.iface }
                 val previous = _ui.value as? ExtrasUi.Ready
+                // The way out, or "wan" when there is none: a broken internet link is exactly when this is needed.
+                val link = internet.getOrNull()
+                val wanIface = when {
+                    link?.throughLan == true -> null
+                    link != null -> link.iface
+                    internet.isSuccess -> "wan"
+                    else -> null
+                }
+                val wan = wanIface?.let { dev.openwrtmanager.app.router.InternetSettings.current(deviceConfig.network, it) }
+                    ?.takeIf { wanIface != "lan" && it.baseDevice != "br-lan" }
                 _ui.value = ExtrasUi.Ready(
                     interfaces = interfaces.map { InterfaceRow(it, pools[it.name]) },
                     reservations = Reservations.list(deviceConfig.dhcp),
                     internet = internet.getOrNull(),
                     internetRead = internet.isSuccess,
                     test = previous?.test ?: InternetTestState.Idle,
+                    wan = wan,
+                    wanIface = wanIface.takeIf { wan != null },
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -147,5 +162,31 @@ class NetworkExtrasViewModel @Inject constructor(
 
     fun removeReservation(reservation: Reservation): ChangeSet = Reservations.remove(reservation)
 
+    /** The change for these internet settings; null when nothing changes or they would not work. */
+    fun editInternet(input: dev.openwrtmanager.app.router.WanInput): ChangeSet? {
+        val state = _ui.value as? ExtrasUi.Ready ?: return null
+        val iface = state.wanIface ?: return null
+        val network = config?.network ?: return null
+        return when (val planned = dev.openwrtmanager.app.router.InternetSettings.plan(network, iface, input, state.internet?.ipv6Only == true)) {
+            is Planned.Ready -> planned.change.takeIf { !it.isEmpty() }
+            is Planned.Problem -> {
+                say(wanProblemText(planned.problem))
+                null
+            }
+        }
+    }
+
     private fun say(message: String) = _ui.update { if (it is ExtrasUi.Ready) it.copy(message = message) else it }
+}
+
+internal fun wanProblemText(problem: dev.openwrtmanager.app.router.WanProblem): String = when (problem) {
+    dev.openwrtmanager.app.router.WanProblem.NOT_EDITABLE -> "This link cannot be changed here. Use the config editor for it."
+    dev.openwrtmanager.app.router.WanProblem.BAD_ADDRESS -> "Use an address with its prefix length, like 203.0.113.5/24."
+    dev.openwrtmanager.app.router.WanProblem.BAD_GATEWAY -> "The gateway must be another address in the same range as the router's address."
+    dev.openwrtmanager.app.router.WanProblem.ADDRESS_CLASH -> "That address range is already used by one of this router's own networks."
+    dev.openwrtmanager.app.router.WanProblem.NEED_DNS -> "Add at least one DNS server, like 1.1.1.1."
+    dev.openwrtmanager.app.router.WanProblem.BAD_DNS -> "DNS servers must be IP addresses, like 1.1.1.1 or 2606:4700:4700::1111."
+    dev.openwrtmanager.app.router.WanProblem.BAD_VLAN -> "A VLAN ID is a number from 1 to 4094. Leave it empty for none."
+    dev.openwrtmanager.app.router.WanProblem.NEED_USERNAME -> "Enter the PPPoE username your provider gave you."
+    dev.openwrtmanager.app.router.WanProblem.NEED_PASSWORD -> "Enter the PPPoE password your provider gave you."
 }
