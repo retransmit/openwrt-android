@@ -66,6 +66,16 @@ class BlockPlannerTest {
     }
 
     @Test
+    fun unblocking_also_takes_the_mac_out_of_the_live_set() {
+        // A firewall reload adds set elements but never removes them, as seen on a real router:
+        // without this the MAC stays in the live set and is blocked again by the next block.
+        val one = BlockPlanner.unblock(withBlocks("AA:BB:CC:DD:EE:FF", "11:22:33:44:55:66"), "aa:bb:cc:dd:ee:ff", "TV")
+        assertEquals("nft delete element inet fw4 owm_blocked '{ aa:bb:cc:dd:ee:ff }' 2>/dev/null; true", one.afterReload)
+        val last = BlockPlanner.unblock(withBlocks("AA:BB:CC:DD:EE:FF"), "AA:BB:CC:DD:EE:FF", "TV")
+        assertEquals("nft delete element inet fw4 owm_blocked '{ aa:bb:cc:dd:ee:ff }' 2>/dev/null; true", last.afterReload)
+    }
+
+    @Test
     fun unblocking_a_mac_that_is_not_blocked_is_empty() {
         assertTrue(BlockPlanner.unblock(withBlocks("AA:BB:CC:DD:EE:FF"), "11:22:33:44:55:66", "X").isEmpty())
         assertTrue(BlockPlanner.unblock(firewall, "11:22:33:44:55:66", "X").isEmpty())

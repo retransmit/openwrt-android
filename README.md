@@ -212,7 +212,7 @@ Known limits right now:
 - "Add a network from my router" has been tested in code but not yet on a real access point.
 - Each device is managed on its own. There is no "apply to all my access points" yet.
 - Installing firmware upgrades is out of scope: the app only tells you when one is out and links to the download page.
-- This is a pre-release: blocking a device, port forwards, restoring a backup, installing packages and changing the root password have so far only been checked on test setups.
+- This is a pre-release: restoring a backup and changing the root password have so far only been checked on test setups. Blocking a device, port forwards, installing and removing packages and the WireGuard VPN have been checked on a real router.
 
 ## License
 
