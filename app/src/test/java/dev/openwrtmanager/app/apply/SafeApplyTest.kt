@@ -14,6 +14,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val CHECK = "owm-check-internet"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SafeApplyTest {
     private val ssh = FakeSshExecutor()
@@ -24,6 +26,10 @@ class SafeApplyTest {
 
     /** Answers to successive resolve commands. An SshError entry means that attempt fails. The last entry repeats. */
     private val resolveAnswers = mutableListOf<Any>("OWM_CONFIRMED")
+
+    /** Exit codes of successive runs of the check. An SshError entry means that run fails. The last entry repeats. */
+    private val checkAnswers = mutableListOf<Any>(0)
+    private val checkAt = mutableListOf<Long>()
 
     private var commitAt = -1L
     private val resolveAt = mutableListOf<Long>()
@@ -43,6 +49,12 @@ class SafeApplyTest {
                 "setsid sh" in cmd -> {
                     commitAt = currentTime
                     applyResult ?: throw applyError
+                }
+                cmd == CHECK -> {
+                    checkAt += currentTime - commitAt
+                    val answer = if (checkAnswers.size > 1) checkAnswers.removeAt(0) else checkAnswers[0]
+                    if (answer is SshError) throw answer
+                    ExecResult(answer as Int, "", "")
                 }
                 cmd.startsWith("d=/tmp/owm-apply-abcdef012345; [ -d") -> {
                     resolveAt += currentTime - commitAt
@@ -147,6 +159,44 @@ class SafeApplyTest {
         resolveAnswers.addAll(listOf(SshError.Unreachable(), SshError.Unreachable(), SshError.Timeout(), "OWM_CONFIRMED"))
         assertEquals(ApplyOutcome.Applied, safeApply().apply(change))
         assertEquals(listOf(8_000L, 10_000L, 12_000L, 14_000L), resolveAt)
+    }
+
+    private val checked = change.copy(verify = ChangeCheck(CHECK, "The new settings could not reach the internet."))
+
+    @Test
+    fun a_passing_check_runs_before_the_change_is_confirmed() = runTest {
+        assertEquals(ApplyOutcome.Applied, safeApply().apply(checked))
+        val check = ssh.events.indexOf(CHECK)
+        val confirm = ssh.events.indexOf(ApplyScripts.resolve("abcdef012345", confirm = true))
+        assertTrue("the check runs, then the confirm", check in 0 until confirm)
+        assertEquals(1, checkAt.size)
+    }
+
+    @Test
+    fun a_failing_check_is_never_confirmed_and_the_router_puts_the_old_settings_back() = runTest {
+        checkAnswers[0] = 1
+        resolveAnswers.clear()
+        resolveAnswers.addAll(listOf("OWM_BUSY", "OWM_REVERTED"))
+        assertEquals(ApplyOutcome.CheckFailed("The new settings could not reach the internet."), safeApply().apply(checked))
+        assertTrue(resolveCommands.isNotEmpty())
+        assertTrue(resolveCommands.all { it == ApplyScripts.resolve("abcdef012345", confirm = false) })
+    }
+
+    @Test
+    fun a_check_that_cannot_run_yet_is_tried_again() = runTest {
+        checkAnswers.clear()
+        checkAnswers.addAll(listOf(SshError.Unreachable(), SshError.Unreachable(), 0))
+        assertEquals(ApplyOutcome.Applied, safeApply().apply(checked))
+        assertEquals(3, checkAt.size)
+    }
+
+    @Test
+    fun a_check_that_never_runs_before_the_timer_is_never_confirmed() = runTest {
+        checkAnswers[0] = SshError.Unreachable()
+        resolveAnswers.clear()
+        resolveAnswers += "OWM_REVERTED"
+        assertEquals(ApplyOutcome.CheckFailed("The new settings could not reach the internet."), safeApply().apply(checked))
+        assertTrue(resolveCommands.none { it == ApplyScripts.resolve("abcdef012345", confirm = true) })
     }
 
     @Test
